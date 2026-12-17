@@ -2,6 +2,7 @@ import tkinter as tk
 
 from levels import LEVELS, FUTURE_LEVEL_NAMES
 from validator import run_solution, check_solution
+from game_logic import is_level_unlocked, mark_level_completed, get_next_level_id, count_completed
 
 BACKGROUND_COLOR = "#F7F3EA"  # cream
 ACCENT_COLOR = "#375B48"  # sage green
@@ -16,10 +17,12 @@ MUTED_TEXT_COLOR = "#8A7F74"
 LIGHT_TEXT_COLOR = "#FFFFFF"
 DISABLED_ON_ACCENT_COLOR = "#C9D6CD"
 ERROR_COLOR = "#A4553F"  # warm muted red
+COMPLETED_COLOR = "#D6E4D9"  # light sage for completed levels
+LOCKED_COLOR = "#EFE6D8"  # pale wood for locked levels
 
 TITLE_FONT = ("Segoe UI", 22, "bold")
 SUBTITLE_FONT = ("Segoe UI", 11)
-STAR_FONT = ("Segoe UI", 14, "bold")
+PROGRESS_FONT = ("Segoe UI", 14, "bold")
 PANEL_TITLE_FONT = ("Segoe UI", 12, "bold")
 BODY_FONT = ("Segoe UI", 11)
 SMALL_FONT = ("Segoe UI", 9)
@@ -37,6 +40,11 @@ INNER_PADDING = 8
 VISUALIZER_PLACEHOLDER = "Run your code to see each step here."
 FEEDBACK_PLACEHOLDER = "Press Run to try your lambda, or Submit to check it."
 UNEXPECTED_ERROR_MESSAGE = "Something went wrong. Please check your lambda and try again."
+ALL_COMPLETED_MESSAGE = "Congratulations! You have completed all core lessons."
+
+# Playable levels in order, and a quick way to find a level by its id.
+LEVEL_IDS = [level["id"] for level in LEVELS]
+LEVEL_BY_ID = {level["id"]: level for level in LEVELS}
 
 # Widgets that change when a new level is selected.
 # They are stored here when created, so other functions can update them.
@@ -44,6 +52,10 @@ widgets = {}
 
 # The current level, and whether results are on screen for the current text.
 state = {"level": None, "results_shown": False}
+
+# Ids of the levels the player has completed in this session.
+# A set keeps every id only once, so completing a level twice changes nothing.
+completed_levels = set()
 
 
 def create_main_window(root):
@@ -88,11 +100,10 @@ def create_header(parent):
         bg=WOOD_COLOR,
     ).pack(anchor="w")
 
-    # Placeholder: stars are not counted yet.
-    star_counter = tk.Label(
-        header, text="★ 0 / 21", font=STAR_FONT, fg=ACCENT_COLOR, bg=WOOD_COLOR
-    )
-    star_counter.grid(row=0, column=1, sticky="e")
+    # Completed levels out of the five playable ones; updated by update_progress().
+    progress_label = tk.Label(header, font=PROGRESS_FONT, fg=ACCENT_COLOR, bg=WOOD_COLOR)
+    progress_label.grid(row=0, column=1, sticky="e")
+    widgets["progress_label"] = progress_label
 
     return header
 
@@ -110,7 +121,7 @@ def create_level_navigation(parent):
             font=BUTTON_FONT,
             relief="flat",
             pady=4,
-            cursor="hand2",
+            disabledforeground=MUTED_TEXT_COLOR,
             command=lambda chosen_level=level: show_level(chosen_level),
         )
         level_button.grid(row=0, column=index, sticky="ew", padx=2)
@@ -121,7 +132,7 @@ def create_level_navigation(parent):
     for index, level_name in enumerate(FUTURE_LEVEL_NAMES, start=len(LEVELS)):
         future_button = tk.Button(
             navigation,
-            text=level_name,
+            text=level_name + " (soon)",
             font=BUTTON_FONT,
             bg=WOOD_COLOR,
             disabledforeground=MUTED_TEXT_COLOR,
@@ -343,6 +354,7 @@ def create_action_buttons(parent):
         ("Hint", WOOD_COLOR, None),
         ("Run", ACCENT_COLOR, run_code),
         ("Submit", ACCENT_COLOR, submit_code),
+        ("Next Level →", WOOD_COLOR, go_to_next_level),
     ]
     for index, (text, background, command) in enumerate(button_styles):
         if background == ACCENT_COLOR:
@@ -371,7 +383,7 @@ def create_action_buttons(parent):
 
         action_button.grid(row=0, column=index, sticky="ew", padx=2)
         button_row.columnconfigure(index, weight=1)
-        widgets[text.lower() + "_button"] = action_button
+        widgets[text.split()[0].lower() + "_button"] = action_button
 
     return button_row
 
@@ -420,8 +432,13 @@ def create_feedback_panel(parent):
 
 def show_level(level):
     """Fill every panel with the data of the selected level."""
+    # Safety check: a locked level never opens.
+    if not is_level_unlocked(level["id"], completed_levels, LEVEL_IDS):
+        return
+
     state["level"] = level
-    highlight_level_button(level["id"])
+    refresh_navigation()
+    update_progress()
 
     widgets["order_label"].config(text='"' + level["customer_order"] + '"')
     widgets["input_label"].config(text="\n".join(get_input_lines(level)))
@@ -473,14 +490,52 @@ def set_lambda_text(text):
     entry.icursor("end")
 
 
-def highlight_level_button(selected_id):
-    for level_id, button in widgets["level_buttons"].items():
-        if level_id == selected_id:
-            button.config(bg=ACCENT_COLOR, fg=LIGHT_TEXT_COLOR,
-                          activebackground=ACCENT_COLOR, activeforeground=LIGHT_TEXT_COLOR)
+def refresh_navigation():
+    """Show every level button as selected, completed, available or locked."""
+    for level in LEVELS:
+        level_id = level["id"]
+        button = widgets["level_buttons"][level_id]
+        text = level["name"]
+        if level_id in completed_levels:
+            text = "✓ " + text
+
+        if not is_level_unlocked(level_id, completed_levels, LEVEL_IDS):
+            # Locked: disabled, so clicking it does nothing.
+            button.config(text="🔒 " + level["name"], state="disabled", cursor="",
+                          bg=LOCKED_COLOR, activebackground=LOCKED_COLOR)
+            continue
+
+        if level_id == state["level"]["id"]:
+            background, foreground = ACCENT_COLOR, LIGHT_TEXT_COLOR
+        elif level_id in completed_levels:
+            background, foreground = COMPLETED_COLOR, ACCENT_COLOR
         else:
-            button.config(bg=WOOD_COLOR, fg=TEXT_COLOR,
-                          activebackground=WOOD_COLOR, activeforeground=TEXT_COLOR)
+            background, foreground = WOOD_COLOR, TEXT_COLOR
+        button.config(text=text, state="normal", cursor="hand2", bg=background, fg=foreground,
+                      activebackground=background, activeforeground=foreground)
+
+
+def update_progress():
+    """Update the header counter and the Next Level button."""
+    done = count_completed(completed_levels, LEVEL_IDS)
+    widgets["progress_label"].config(text=str(done) + " / " + str(len(LEVEL_IDS)) + " Completed")
+
+    # Next Level works when the current level is completed and another level follows.
+    level_id = state["level"]["id"]
+    next_id = get_next_level_id(level_id, LEVEL_IDS)
+    button = widgets["next_button"]
+    if level_id in completed_levels and next_id is not None:
+        button.config(state="normal", cursor="hand2", bg=ACCENT_COLOR, fg=LIGHT_TEXT_COLOR,
+                      activebackground=ACCENT_COLOR, activeforeground=LIGHT_TEXT_COLOR)
+    else:
+        button.config(state="disabled", cursor="", bg=WOOD_COLOR,
+                      activebackground=WOOD_COLOR)
+
+
+def go_to_next_level():
+    next_id = get_next_level_id(state["level"]["id"], LEVEL_IDS)
+    if next_id is not None:
+        show_level(LEVEL_BY_ID[next_id])
 
 
 def show_counter_cards(input_data):
@@ -570,10 +625,24 @@ def submit_code():
         return
 
     # Only the pass count is shown, never the hidden test data.
-    if report["passed"]:
-        show_feedback("Correct solution! " + report["message"], ACCENT_COLOR)
-    else:
+    if not report["passed"]:
+        # A failed submit never changes progress, not even on a completed level.
         show_feedback("Not correct yet. " + report["message"], ERROR_COLOR)
+        state["results_shown"] = True
+        return
+
+    # Every check passed: the level is completed (only counted once).
+    mark_level_completed(completed_levels, level["id"])
+    refresh_navigation()
+    update_progress()
+
+    message = "Correct solution! " + report["message"]
+    next_id = get_next_level_id(level["id"], LEVEL_IDS)
+    if count_completed(completed_levels, LEVEL_IDS) == len(LEVEL_IDS):
+        message += " " + ALL_COMPLETED_MESSAGE
+    elif next_id is not None:
+        message += " " + LEVEL_BY_ID[next_id]["name"] + " is unlocked."
+    show_feedback(message, ACCENT_COLOR)
     state["results_shown"] = True
 
 

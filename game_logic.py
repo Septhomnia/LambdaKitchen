@@ -45,3 +45,36 @@ def execute_level(level, function):
         return apply_map(input_data, function)
     else:
         raise ValueError("Unsupported level: " + str(level_id))
+
+
+# Level progression: completed_levels is a set of level ids, level_ids is the
+# list of playable level ids in order (taken from levels.py).
+
+def is_level_unlocked(level_id, completed_levels, level_ids):
+    """The first level is always open; any other level opens after the previous one."""
+    position = level_ids.index(level_id)
+    if position == 0 or level_id in completed_levels:
+        return True
+    previous_id = level_ids[position - 1]
+    return previous_id in completed_levels
+
+
+def mark_level_completed(completed_levels, level_id):
+    """Add the level to the set. Return True only the first time."""
+    if level_id in completed_levels:
+        return False
+    completed_levels.add(level_id)
+    return True
+
+
+def get_next_level_id(level_id, level_ids):
+    """Return the id of the level after level_id, or None for the last level."""
+    position = level_ids.index(level_id)
+    if position + 1 < len(level_ids):
+        return level_ids[position + 1]
+    return None
+
+
+def count_completed(completed_levels, level_ids):
+    # Only the playable levels in level_ids are counted.
+    return len([level_id for level_id in level_ids if level_id in completed_levels])

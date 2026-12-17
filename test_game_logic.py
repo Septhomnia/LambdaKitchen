@@ -10,6 +10,10 @@ from game_logic import (
     apply_reduce,
     make_closure,
     execute_level,
+    is_level_unlocked,
+    mark_level_completed,
+    get_next_level_id,
+    count_completed,
 )
 from levels import LEVELS
 
@@ -118,6 +122,49 @@ def test_execute_level_unsupported():
 
 
 # Each test function is passed as a value in this list, then called in the loop.
+PLAYABLE_IDS = [level["id"] for level in LEVELS]
+
+
+def test_first_level_is_unlocked():
+    completed = set()
+    assert is_level_unlocked(1, completed, PLAYABLE_IDS)
+    for level_id in [2, 3, 4, 5]:
+        assert not is_level_unlocked(level_id, completed, PLAYABLE_IDS), level_id
+
+
+def test_levels_unlock_in_order():
+    completed = {1}
+    assert is_level_unlocked(2, completed, PLAYABLE_IDS)
+    assert not is_level_unlocked(3, completed, PLAYABLE_IDS)
+    completed.update([2, 3])
+    assert is_level_unlocked(4, completed, PLAYABLE_IDS)
+    assert not is_level_unlocked(5, completed, PLAYABLE_IDS)
+    # Completed levels stay open.
+    for level_id in [1, 2, 3]:
+        assert is_level_unlocked(level_id, completed, PLAYABLE_IDS)
+
+
+def test_mark_level_completed_once():
+    completed = set()
+    assert mark_level_completed(completed, 1) is True
+    assert mark_level_completed(completed, 1) is False
+    assert completed == {1}
+    assert count_completed(completed, PLAYABLE_IDS) == 1
+
+
+def test_next_level_id():
+    assert get_next_level_id(1, PLAYABLE_IDS) == 2
+    assert get_next_level_id(4, PLAYABLE_IDS) == 5
+    assert get_next_level_id(5, PLAYABLE_IDS) is None
+
+
+def test_count_completed():
+    assert count_completed(set(), PLAYABLE_IDS) == 0
+    assert count_completed({1, 2, 3, 4, 5}, PLAYABLE_IDS) == 5
+    # Ids that are not playable levels are not counted.
+    assert count_completed({1, 99}, PLAYABLE_IDS) == 1
+
+
 ALL_TESTS = [
     test_lambda,
     test_map,
@@ -131,6 +178,11 @@ ALL_TESTS = [
     test_inputs_are_not_changed,
     test_execute_level_with_level_data,
     test_execute_level_unsupported,
+    test_first_level_is_unlocked,
+    test_levels_unlock_in_order,
+    test_mark_level_completed_once,
+    test_next_level_id,
+    test_count_completed,
 ]
 
 
@@ -142,11 +194,12 @@ def run_tests(tests):
             test()
             print("PASS", test.__name__)
         except AssertionError as error:
-            print("FAIL", test.__name__, error)
+            # ascii() keeps symbols such as → printable on any console.
+            print("FAIL", test.__name__, ascii(str(error)))
             failures += 1
         except Exception as error:
             # An unexpected error also counts as a failure.
-            print("ERROR", test.__name__, type(error).__name__, error)
+            print("ERROR", test.__name__, type(error).__name__, ascii(str(error)))
             failures += 1
     print(len(tests) - failures, "of", len(tests), "tests passed")
     return failures
