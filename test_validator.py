@@ -194,6 +194,84 @@ def test_level_data_is_not_changed():
     assert LEVELS == original
 
 
+def traced_run(level_id, source, **changes):
+    return run_solution(level_with(level_id, **changes), source, trace=True)
+
+
+def test_trace_lambda_basics():
+    outcome = traced_run(1, "lambda x: x + x")
+    assert outcome["success"] and outcome["result"] == 6
+    assert outcome["steps"] == [{"inputs": (3,), "output": 6}]
+
+
+def test_trace_map():
+    outcome = traced_run(2, "lambda x: x * 3")
+    assert outcome["steps"] == [
+        {"inputs": (2,), "output": 6},
+        {"inputs": (3,), "output": 9},
+        {"inputs": (4,), "output": 12},
+    ]
+
+
+def test_trace_filter_keep_and_remove():
+    outcome = traced_run(3, "lambda x: x > 2")
+    kept_or_removed = [(step["inputs"][0], step["output"]) for step in outcome["steps"]]
+    assert kept_or_removed == [(2, False), (5, True), (1, False), (4, True)]
+    assert outcome["result"] == [5, 4]
+
+
+def test_trace_reduce_accumulator():
+    outcome = traced_run(4, "lambda a, b: a + b")
+    assert outcome["steps"] == [
+        {"inputs": (2, 5), "output": 7},
+        {"inputs": (7, 3), "output": 10},
+        {"inputs": (10, 4), "output": 14},
+    ]
+    assert outcome["result"] == 14
+
+
+def test_trace_closure_serving_count():
+    outcome = traced_run(5, "lambda q: q * serving_count")
+    assert outcome["serving_count"] == 4
+    assert [step["output"] for step in outcome["steps"]] == [4, 8, 12, 20]
+
+    outcome = traced_run(5, "lambda q: q * serving_count", serving_count=2)
+    assert outcome["serving_count"] == 2
+    assert [step["output"] for step in outcome["steps"]] == [2, 4, 6, 10]
+
+
+def test_trace_counts_real_calls():
+    # One recorded step per real call: n items for map/filter, n - 1 for reduce.
+    for level_id, source in REFERENCE_SOLUTIONS.items():
+        level = LEVEL_BY_ID[level_id]
+        outcome = run_solution(level, source, trace=True)
+        if level_id == 1:
+            expected_calls = 1
+        elif level_id == 4:
+            expected_calls = len(level["input_data"]) - 1
+        else:
+            expected_calls = len(level["input_data"])
+        assert len(outcome["steps"]) == expected_calls, level_id
+
+
+def test_trace_with_wrong_and_invalid_code():
+    wrong = traced_run(2, "lambda x: x + 3")
+    assert wrong["success"] and wrong["result"] == [5, 6, 7] and len(wrong["steps"]) == 3
+
+    for source, message in [
+        ("lambda x: x *", "There is a syntax error in your expression."),
+        ("lambda x: abs(x)", "Function calls are not allowed."),
+        ("lambda a, b: a", "Your lambda should accept one parameter."),
+    ]:
+        outcome = traced_run(2, source)
+        assert outcome == {"success": False, "error": message, "steps": []}, source
+
+    # A runtime error keeps the steps recorded before it.
+    stopped = traced_run(2, "lambda x: 12 // (x - 3)")
+    assert stopped["error"] == "Division by zero is not allowed."
+    assert stopped["steps"] == [{"inputs": (2,), "output": -12}]
+
+
 def test_phase_4_engine_regression():
     for test in test_game_logic.ALL_TESTS:
         test()
@@ -218,6 +296,13 @@ ALL_TESTS = [
     test_result_types,
     test_reduce_empty_list,
     test_level_data_is_not_changed,
+    test_trace_lambda_basics,
+    test_trace_map,
+    test_trace_filter_keep_and_remove,
+    test_trace_reduce_accumulator,
+    test_trace_closure_serving_count,
+    test_trace_counts_real_calls,
+    test_trace_with_wrong_and_invalid_code,
     test_phase_4_engine_regression,
 ]
 

@@ -1,26 +1,32 @@
 import tkinter as tk
 
 from levels import LEVELS, FUTURE_LEVEL_NAMES
+from validator import run_solution, check_solution
 
 BACKGROUND_COLOR = "#F7F3EA"  # cream
 ACCENT_COLOR = "#375B48"  # sage green
 WOOD_COLOR = "#E9D1AD"  # warm wood
 EDITOR_COLOR = "#25372E"  # dark code editor
+EDITOR_INPUT_COLOR = "#34503F"  # editable lambda line
 PANEL_COLOR = "#FFFDFA"  # soft white
 TEXT_COLOR = "#3B2F2A"  # dark brown
 EDITOR_TEXT_COLOR = "#F3EFE6"
+FIXED_CODE_COLOR = "#A9BBAE"  # read-only code is dimmer than the lambda line
 MUTED_TEXT_COLOR = "#8A7F74"
 LIGHT_TEXT_COLOR = "#FFFFFF"
 DISABLED_ON_ACCENT_COLOR = "#C9D6CD"
+ERROR_COLOR = "#A4553F"  # warm muted red
 
 TITLE_FONT = ("Segoe UI", 22, "bold")
 SUBTITLE_FONT = ("Segoe UI", 11)
 STAR_FONT = ("Segoe UI", 14, "bold")
 PANEL_TITLE_FONT = ("Segoe UI", 12, "bold")
 BODY_FONT = ("Segoe UI", 11)
+SMALL_FONT = ("Segoe UI", 9)
 QUOTE_FONT = ("Segoe UI", 13, "italic")
 BUTTON_FONT = ("Segoe UI", 10, "bold")
 CODE_FONT = ("Consolas", 12)
+EDITOR_FONT = ("Consolas", 11)
 NOTEBOOK_CODE_FONT = ("Consolas", 11)
 CARD_NUMBER_FONT = ("Segoe UI", 18, "bold")
 CARD_CAPTION_FONT = ("Consolas", 9)
@@ -29,11 +35,15 @@ OUTER_PADDING = 12
 INNER_PADDING = 8
 
 VISUALIZER_PLACEHOLDER = "Run your code to see each step here."
-FEEDBACK_PLACEHOLDER = "Feedback will appear here after you submit."
+FEEDBACK_PLACEHOLDER = "Press Run to try your lambda, or Submit to check it."
+UNEXPECTED_ERROR_MESSAGE = "Something went wrong. Please check your lambda and try again."
 
 # Widgets that change when a new level is selected.
-# They are stored here when created, so show_level() can update them.
+# They are stored here when created, so other functions can update them.
 widgets = {}
+
+# The current level, and whether results are on screen for the current text.
+state = {"level": None, "results_shown": False}
 
 
 def create_main_window(root):
@@ -142,15 +152,49 @@ def create_content_area(parent):
     return content
 
 
-def create_panel(parent, title):
-    """Return a white panel with a wooden border and a title."""
+def create_panel(parent, title, note=""):
+    """Return a white panel with a wooden border, a title and an optional small note."""
     panel = tk.Frame(
         parent, bg=PANEL_COLOR, highlightbackground=WOOD_COLOR, highlightthickness=2
     )
+    title_row = tk.Frame(panel, bg=PANEL_COLOR)
+    title_row.pack(fill="x", padx=INNER_PADDING, pady=(INNER_PADDING, 2))
     tk.Label(
-        panel, text=title, font=PANEL_TITLE_FONT, fg=ACCENT_COLOR, bg=PANEL_COLOR
-    ).pack(anchor="w", padx=INNER_PADDING, pady=(INNER_PADDING, 2))
+        title_row, text=title, font=PANEL_TITLE_FONT, fg=ACCENT_COLOR, bg=PANEL_COLOR
+    ).pack(side="left")
+    if note:
+        tk.Label(
+            title_row, text=note, font=SMALL_FONT, fg=MUTED_TEXT_COLOR, bg=PANEL_COLOR
+        ).pack(side="right")
     return panel
+
+
+def create_read_only_text(parent, height, font, foreground, background):
+    """A Text widget that the player can read and scroll, but not edit."""
+    return tk.Text(
+        parent,
+        height=height,
+        width=30,
+        font=font,
+        fg=foreground,
+        bg=background,
+        relief="flat",
+        wrap="word",
+        state="disabled",
+    )
+
+
+def set_text(text_widget, lines):
+    """Replace the content of a read-only Text widget.
+
+    lines is a list of (text, tag) pairs; tag can be None.
+    """
+    text_widget.config(state="normal")
+    text_widget.delete("1.0", "end")
+    for line_text, tag in lines:
+        text_widget.insert("end", line_text + "\n", tag)
+    text_widget.delete("end-2c")  # remove the last newline
+    text_widget.config(state="disabled")
 
 
 def create_left_column(parent):
@@ -209,19 +253,8 @@ def create_notebook_panel(parent):
     text_area = tk.Frame(panel, bg=PANEL_COLOR)
     text_area.pack(fill="both", expand=True, padx=INNER_PADDING, pady=(0, INNER_PADDING))
 
-    # A read-only Text widget with a scrollbar, so long explanations
-    # can be scrolled instead of being cut off in small windows.
-    notebook_text = tk.Text(
-        text_area,
-        height=3,
-        width=30,
-        font=BODY_FONT,
-        fg=TEXT_COLOR,
-        bg=PANEL_COLOR,
-        relief="flat",
-        wrap="word",
-        state="disabled",
-    )
+    # A scrollbar lets long explanations scroll instead of being cut off.
+    notebook_text = create_read_only_text(text_area, 3, BODY_FONT, TEXT_COLOR, PANEL_COLOR)
     scrollbar = tk.Scrollbar(text_area, command=notebook_text.yview)
     notebook_text.config(yscrollcommand=scrollbar.set)
 
@@ -245,108 +278,199 @@ def create_right_column(parent):
     create_visualizer_panel(column).grid(row=2, column=0, sticky="nsew", pady=(0, INNER_PADDING))
     create_feedback_panel(column).grid(row=3, column=0, sticky="nsew", pady=(0, INNER_PADDING))
 
-    # The editor grows the most, the visualizer a little.
-    column.rowconfigure(0, weight=3)
+    # Extra height goes to the visualizer, which can have the most lines.
     column.rowconfigure(2, weight=1)
     return column
 
 
 def create_code_editor(parent):
-    panel = create_panel(parent, "Code Editor")
-    code_editor = tk.Text(
-        panel,
-        height=7,
-        width=40,
-        font=CODE_FONT,
-        bg=EDITOR_COLOR,
+    panel = create_panel(parent, "Code Editor", "Only the highlighted line is checked")
+
+    # Dark area: read-only code above and below one editable lambda line.
+    editor_area = tk.Frame(panel, bg=EDITOR_COLOR, padx=INNER_PADDING, pady=2)
+    editor_area.pack(fill="both", expand=True, padx=INNER_PADDING, pady=(0, INNER_PADDING))
+
+    code_before = create_read_only_text(editor_area, 1, EDITOR_FONT, FIXED_CODE_COLOR, EDITOR_COLOR)
+    code_before.config(wrap="none")
+    code_before.pack(fill="x")
+
+    lambda_row = tk.Frame(editor_area, bg=EDITOR_COLOR)
+    lambda_row.pack(fill="x", pady=1)
+
+    # The indent label lines the lambda up with the code around it.
+    indent_label = tk.Label(lambda_row, font=EDITOR_FONT, bg=EDITOR_COLOR)
+    indent_label.pack(side="left")
+
+    lambda_text = tk.StringVar()
+    lambda_entry = tk.Entry(
+        lambda_row,
+        textvariable=lambda_text,
+        font=EDITOR_FONT,
+        bg=EDITOR_INPUT_COLOR,
         fg=EDITOR_TEXT_COLOR,
         insertbackground=EDITOR_TEXT_COLOR,
         relief="flat",
-        padx=INNER_PADDING,
-        pady=INNER_PADDING,
-        wrap="none",
-        undo=True,
+        highlightthickness=1,
+        highlightbackground=WOOD_COLOR,
+        highlightcolor=WOOD_COLOR,
     )
-    code_editor.pack(fill="both", expand=True, padx=INNER_PADDING, pady=(0, INNER_PADDING))
-    widgets["code_editor"] = code_editor
+    lambda_entry.pack(side="left", fill="x", expand=True, ipady=2)
+
+    # Pressing Enter in the lambda line works like the Run button.
+    lambda_entry.bind("<Return>", lambda event: run_code())
+
+    # Any change to the lambda text makes old results out of date.
+    lambda_text.trace_add("write", lambda *args: on_lambda_changed())
+
+    code_after = create_read_only_text(editor_area, 1, EDITOR_FONT, FIXED_CODE_COLOR, EDITOR_COLOR)
+    code_after.config(wrap="none")
+    code_after.pack(fill="both", expand=True)
+
+    widgets["code_before"] = code_before
+    widgets["code_after"] = code_after
+    widgets["indent_label"] = indent_label
+    widgets["lambda_entry"] = lambda_entry
+    widgets["lambda_text"] = lambda_text
     return panel
 
 
 def create_action_buttons(parent):
     button_row = tk.Frame(parent, bg=BACKGROUND_COLOR)
 
-    # (text, background, disabled text color)
+    # (text, background, function to call). Hint has no function yet.
     button_styles = [
-        ("Reset", WOOD_COLOR, MUTED_TEXT_COLOR),
-        ("Hint", WOOD_COLOR, MUTED_TEXT_COLOR),
-        ("Run", ACCENT_COLOR, DISABLED_ON_ACCENT_COLOR),
-        ("Submit", ACCENT_COLOR, DISABLED_ON_ACCENT_COLOR),
+        ("Reset", WOOD_COLOR, reset_code),
+        ("Hint", WOOD_COLOR, None),
+        ("Run", ACCENT_COLOR, run_code),
+        ("Submit", ACCENT_COLOR, submit_code),
     ]
-    for index, (text, background, disabled_color) in enumerate(button_styles):
-        # Disabled until the button's feature is implemented.
+    for index, (text, background, command) in enumerate(button_styles):
+        if background == ACCENT_COLOR:
+            foreground, disabled_color = LIGHT_TEXT_COLOR, DISABLED_ON_ACCENT_COLOR
+        else:
+            foreground, disabled_color = TEXT_COLOR, MUTED_TEXT_COLOR
+
         action_button = tk.Button(
             button_row,
             text=text,
             font=BUTTON_FONT,
             bg=background,
+            fg=foreground,
+            activebackground=background,
+            activeforeground=foreground,
             disabledforeground=disabled_color,
             relief="flat",
             pady=4,
-            state="disabled",
+            cursor="hand2",
         )
+        if command is None:
+            # Disabled until the hint feature is implemented.
+            action_button.config(state="disabled", cursor="")
+        else:
+            action_button.config(command=command)
+
         action_button.grid(row=0, column=index, sticky="ew", padx=2)
         button_row.columnconfigure(index, weight=1)
+        widgets[text.lower() + "_button"] = action_button
 
     return button_row
 
 
 def create_visualizer_panel(parent):
     panel = create_panel(parent, "Execution Visualizer")
-    visualizer_label = tk.Label(panel, font=BODY_FONT, fg=MUTED_TEXT_COLOR, bg=PANEL_COLOR)
-    visualizer_label.pack(anchor="w", padx=INNER_PADDING, pady=(0, INNER_PADDING))
-    widgets["visualizer_label"] = visualizer_label
+
+    text_area = tk.Frame(panel, bg=PANEL_COLOR)
+    text_area.pack(fill="both", expand=True, padx=INNER_PADDING, pady=(0, INNER_PADDING))
+
+    visualizer_text = create_read_only_text(
+        text_area, 2, NOTEBOOK_CODE_FONT, TEXT_COLOR, PANEL_COLOR
+    )
+    # A little inner space so the last line never touches the bottom edge.
+    visualizer_text.config(pady=4)
+    scrollbar = tk.Scrollbar(text_area, command=visualizer_text.yview)
+    visualizer_text.config(yscrollcommand=scrollbar.set)
+
+    scrollbar.pack(side="right", fill="y")
+    visualizer_text.pack(side="left", fill="both", expand=True)
+
+    visualizer_text.tag_configure("muted", foreground=MUTED_TEXT_COLOR, font=BODY_FONT)
+    visualizer_text.tag_configure("heading", foreground=ACCENT_COLOR)
+    visualizer_text.tag_configure("good", foreground=ACCENT_COLOR)
+    visualizer_text.tag_configure("bad", foreground=ERROR_COLOR)
+
+    widgets["visualizer_text"] = visualizer_text
     return panel
 
 
 def create_feedback_panel(parent):
     panel = create_panel(parent, "Feedback")
-    feedback_label = tk.Label(panel, font=BODY_FONT, fg=MUTED_TEXT_COLOR, bg=PANEL_COLOR)
-    feedback_label.pack(anchor="w", padx=INNER_PADDING, pady=(0, INNER_PADDING))
+    feedback_label = tk.Label(
+        panel, font=BODY_FONT, fg=MUTED_TEXT_COLOR, bg=PANEL_COLOR, justify="left", anchor="w"
+    )
+    feedback_label.pack(fill="x", padx=INNER_PADDING, pady=(0, INNER_PADDING))
+
+    # Re-wrap the feedback text whenever the panel changes width.
+    panel.bind(
+        "<Configure>",
+        lambda event: feedback_label.config(wraplength=event.width - 3 * INNER_PADDING),
+    )
     widgets["feedback_label"] = feedback_label
     return panel
 
 
 def show_level(level):
     """Fill every panel with the data of the selected level."""
+    state["level"] = level
     highlight_level_button(level["id"])
 
     widgets["order_label"].config(text='"' + level["customer_order"] + '"')
-
-    # A single number is called "quantity", a list is called "ingredients".
-    if isinstance(level["input_data"], list):
-        variable_name = "ingredients"
-    else:
-        variable_name = "quantity"
-
-    input_text = variable_name + " = " + str(level["input_data"])
-    if "serving_count" in level:
-        input_text += "\nserving_count = " + str(level["serving_count"])
-    widgets["input_label"].config(text=input_text)
-
+    widgets["input_label"].config(text="\n".join(get_input_lines(level)))
     show_counter_cards(level["input_data"])
 
     # str() shows a number as 6 and a list as [6, 9, 12].
     widgets["expected_label"].config(text=str(level["expected_output"]))
 
-    code_editor = widgets["code_editor"]
-    code_editor.delete("1.0", "end")
-    code_editor.insert("1.0", level["starter_code"])
-    code_editor.edit_reset()  # Undo should not go back to the previous level.
-
+    show_code_template(level)
     show_notebook(level)
+    clear_results()
 
-    widgets["visualizer_label"].config(text=VISUALIZER_PLACEHOLDER)
-    widgets["feedback_label"].config(text=FEEDBACK_PLACEHOLDER)
+
+def get_input_lines(level):
+    """Return the Python lines that create the level's input, e.g. "quantity = 3"."""
+    # A single number is called "quantity", a list is called "ingredients".
+    if isinstance(level["input_data"], list):
+        lines = ["ingredients = " + str(level["input_data"])]
+    else:
+        lines = ["quantity = " + str(level["input_data"])]
+    if "serving_count" in level:
+        lines.append("serving_count = " + str(level["serving_count"]))
+    return lines
+
+
+def show_code_template(level):
+    before_lines = []
+    if "imports" in level:
+        before_lines = level["imports"].split("\n") + [""]
+    before_lines += get_input_lines(level) + level["code_before"].split("\n")
+    after_lines = level["code_after"].split("\n")
+
+    set_text(widgets["code_before"], [(line, None) for line in before_lines])
+    set_text(widgets["code_after"], [(line, None) for line in after_lines])
+    widgets["code_before"].config(height=len(before_lines))
+    widgets["code_after"].config(height=len(after_lines))
+
+    # The lambda line is indented 4 spaces more than the line above it.
+    last_line = before_lines[-1]
+    indent = len(last_line) - len(last_line.lstrip(" ")) + 4
+    widgets["indent_label"].config(text=" " * indent)
+
+    set_lambda_text(level["starter_lambda"])
+
+
+def set_lambda_text(text):
+    entry = widgets["lambda_entry"]
+    widgets["lambda_text"].set(text)
+    entry.icursor("end")
 
 
 def highlight_level_button(selected_id):
@@ -384,13 +508,137 @@ def show_counter_cards(input_data):
 
 
 def show_notebook(level):
-    notebook_text = widgets["notebook_text"]
-
-    # The widget is read-only, so it is enabled briefly to change its text.
-    notebook_text.config(state="normal")
-    notebook_text.delete("1.0", "end")
     level_info = "Topic: " + level["topic"] + "  |  Difficulty: " + level["difficulty"]
-    notebook_text.insert("end", level_info + "\n", "info")
-    notebook_text.insert("end", level["explanation"] + "\n\nExample:\n")
-    notebook_text.insert("end", level["example"], "code")
-    notebook_text.config(state="disabled")
+    set_text(widgets["notebook_text"], [
+        (level_info, "info"),
+        (level["explanation"], None),
+        ("", None),
+        ("Example:", None),
+        (level["example"], "code"),
+    ])
+
+
+def show_feedback(message, color):
+    widgets["feedback_label"].config(text=message, fg=color)
+
+
+def clear_results():
+    """Remove old steps and feedback, so nothing stale stays on screen."""
+    set_text(widgets["visualizer_text"], [(VISUALIZER_PLACEHOLDER, "muted")])
+    show_feedback(FEEDBACK_PLACEHOLDER, MUTED_TEXT_COLOR)
+    state["results_shown"] = False
+
+
+def on_lambda_changed():
+    # Results belong to the code that produced them; edited code clears them.
+    if state["results_shown"]:
+        clear_results()
+
+
+def run_code():
+    """Run button: run the lambda on the level's input and show every step."""
+    level = state["level"]
+    clear_results()
+    try:
+        outcome = run_solution(level, widgets["lambda_text"].get(), trace=True)
+        lines = format_trace(level, outcome)
+    except Exception:
+        # Never show a raw traceback in the game.
+        show_feedback(UNEXPECTED_ERROR_MESSAGE, ERROR_COLOR)
+        state["results_shown"] = True
+        return
+
+    set_text(widgets["visualizer_text"], lines)
+    if not outcome["success"]:
+        show_feedback(outcome["error"], ERROR_COLOR)
+    elif outcome["result"] == level["expected_output"]:
+        show_feedback("Your output matches! Press Submit to check more orders.", ACCENT_COLOR)
+    else:
+        show_feedback("Your output does not match yet. Check the steps above.", ERROR_COLOR)
+    state["results_shown"] = True
+
+
+def submit_code():
+    """Submit button: check the lambda on the order and on hidden test orders."""
+    level = state["level"]
+    clear_results()
+    try:
+        report = check_solution(level, widgets["lambda_text"].get())
+    except Exception:
+        show_feedback(UNEXPECTED_ERROR_MESSAGE, ERROR_COLOR)
+        state["results_shown"] = True
+        return
+
+    # Only the pass count is shown, never the hidden test data.
+    if report["passed"]:
+        show_feedback("Correct solution! " + report["message"], ACCENT_COLOR)
+    else:
+        show_feedback("Not correct yet. " + report["message"], ERROR_COLOR)
+    state["results_shown"] = True
+
+
+def reset_code():
+    """Reset button: restore the starting lambda text and clear all results."""
+    set_lambda_text(state["level"]["starter_lambda"])
+    clear_results()
+
+
+def format_trace(level, outcome):
+    """Turn the recorded steps into (text, tag) lines for the visualizer."""
+    steps = outcome["steps"]
+    level_id = level["id"]
+    lines = []
+
+    # The lambda was rejected before it was ever called.
+    if not outcome["success"] and not steps:
+        return [("Stopped: " + outcome["error"], "bad")]
+
+    if level_id == 1:
+        lines.append(("Your lambda was called once:", "heading"))
+        for step in steps:
+            lines.append((str(step["inputs"][0]) + " → " + str(step["output"]), None))
+
+    elif level_id == 2:
+        lines.append(("map() called your lambda for each ingredient:", "heading"))
+        for step in steps:
+            lines.append((str(step["inputs"][0]) + " → " + str(step["output"]), None))
+
+    elif level_id == 3:
+        lines.append(("filter() checked each ingredient:", "heading"))
+        for step in steps:
+            text = str(step["inputs"][0]) + " → " + str(step["output"])
+            if step["output"]:
+                lines.append((text + "   kept", "good"))
+            else:
+                lines.append((text + "   removed", "bad"))
+        if outcome["success"]:
+            lines.append(("Filtered list: " + str(outcome["result"]), None))
+
+    elif level_id == 4:
+        lines.append(("reduce() combined two values at a time (acc = result so far):",
+                      "heading"))
+        for step in steps:
+            accumulator, item = step["inputs"]
+            lines.append(("acc=" + str(accumulator) + ", item=" + str(item)
+                          + " → " + str(step["output"]), None))
+        if outcome["success"]:
+            lines.append(("Final value: " + str(outcome["result"]), None))
+
+    elif level_id == 5:
+        lines.append(("Captured serving_count = " + str(outcome["serving_count"]), "heading"))
+        lines.append(("map() called the closure for each ingredient:", "heading"))
+        for step in steps:
+            lines.append((str(step["inputs"][0]) + " → " + str(step["output"]), None))
+
+    if not outcome["success"]:
+        lines.append(("Stopped: " + outcome["error"], "bad"))
+        return lines
+
+    lines.append(("", None))
+    lines.append(("Your output: " + str(outcome["result"]), None))
+    lines.append(("Expected:    " + str(level["expected_output"]), None))
+    if outcome["result"] == level["expected_output"]:
+        lines.append(("Match!", "good"))
+    else:
+        lines.append(("Not a match yet.", "bad"))
+    return lines

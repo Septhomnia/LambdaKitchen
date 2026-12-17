@@ -230,18 +230,39 @@ def check_result_type(level_id, result):
     return result
 
 
-def run_solution(level, source):
-    """Validate the player's lambda and run it on the level's input."""
+def make_traced_function(function, steps):
+    """Return a function that calls function and records each call in steps."""
+    def traced_function(*args):
+        result = function(*args)
+        steps.append({"inputs": args, "output": result})
+        return result
+    return traced_function
+
+
+def run_solution(level, source, trace=False):
+    """Validate the player's lambda and run it on the level's input.
+
+    With trace=True, every real call made by map(), filter(), reduce() or the
+    closure is recorded in "steps". The function is not called again for this.
+    """
+    steps = []
     try:
         function = create_function(level, source)
-        result = execute_level(level, function)
+        if trace:
+            function = make_traced_function(function, steps)
+        outcome = {"success": True, "result": execute_level(level, function)}
     except ValueError as error:
-        return {"success": False, "error": str(error)}
+        outcome = {"success": False, "error": str(error)}
     except TypeError:
         # For example, reduce() on an empty list without an initial value.
-        return {"success": False, "error": "This input cannot be processed "
-                                           "(reduce needs at least one value)."}
-    return {"success": True, "result": result}
+        outcome = {"success": False, "error": "This input cannot be processed "
+                                              "(reduce needs at least one value)."}
+
+    if trace:
+        outcome["steps"] = steps
+        if CAPTURED_NAME in level:
+            outcome[CAPTURED_NAME] = level[CAPTURED_NAME]
+    return outcome
 
 
 def check_solution(level, source):

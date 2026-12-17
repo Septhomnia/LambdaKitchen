@@ -10,12 +10,11 @@ LEVELS = [
         "customer_order": "Double the amount!",
         "input_data": 3,
         "expected_output": 6,
-        "starter_code": (
-            "double = (\n"
-            "    # Write your lambda here\n"
-            ")\n"
-            "result = double(quantity)"
-        ),
+        # The editor shows code_before, then the editable lambda line, then code_after.
+        # Only the lambda line is checked; the fixed code is for reading.
+        "code_before": "double = (",
+        "starter_lambda": "lambda x: ",
+        "code_after": ")\nresult = double(quantity)",
         "explanation": (
             "A lambda is a small function without a name. It has the form "
             "lambda parameter: expression. The value of the expression is "
@@ -43,11 +42,9 @@ LEVELS = [
         "customer_order": "Triple every ingredient quantity!",
         "input_data": [2, 3, 4],
         "expected_output": [6, 9, 12],
-        "starter_code": (
-            "result = list(map(\n"
-            "    # Write your lambda here\n"
-            ", ingredients))"
-        ),
+        "code_before": "result = list(map(",
+        "starter_lambda": "",
+        "code_after": "    ingredients,\n))",
         "explanation": (
             "map(function, items) calls the function on every item, one by one, "
             "and gives back the new values. map() returns a map object (an iterator), "
@@ -73,11 +70,9 @@ LEVELS = [
         "customer_order": "Keep quantities greater than 2!",
         "input_data": [2, 5, 1, 4],
         "expected_output": [5, 4],
-        "starter_code": (
-            "result = list(filter(\n"
-            "    # Write your lambda here\n"
-            ", ingredients))"
-        ),
+        "code_before": "result = list(filter(",
+        "starter_lambda": "",
+        "code_after": "    ingredients,\n))",
         "explanation": (
             "filter(function, items) keeps only the items for which the function "
             "returns True. A function that answers True or False is called a "
@@ -103,13 +98,11 @@ LEVELS = [
         "customer_order": "Calculate the total quantity!",
         "input_data": [2, 5, 3, 4],
         "expected_output": 14,
-        "starter_code": (
-            "from functools import reduce\n"
-            "\n"
-            "result = reduce(\n"
-            "    # Write your lambda here\n"
-            ", ingredients)"
-        ),
+        # Shown above the ingredients line, like a real Python file.
+        "imports": "from functools import reduce",
+        "code_before": "result = reduce(",
+        "starter_lambda": "",
+        "code_after": "    ingredients,\n)",
         "explanation": (
             "reduce(function, items) combines a list into a single value. "
             "The function takes two parameters: the result so far and the next item. "
@@ -140,13 +133,11 @@ LEVELS = [
         # Extra value only this level needs; the lambda must capture it.
         "serving_count": 4,
         "expected_output": [4, 8, 12, 20],
-        "starter_code": (
-            "def make_portion(serving_count):\n"
-            "    return (\n"
-            "        # Write your lambda here\n"
+        "code_before": "def make_portion(serving_count):\n    return (",
+        "starter_lambda": "",
+        "code_after": (
             "    )\n"
-            "\n"
-            "portion = make_portion(4)\n"
+            "portion = make_portion(serving_count)\n"
             "result = list(map(portion, ingredients))"
         ),
         "explanation": (
