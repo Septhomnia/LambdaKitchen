@@ -1,9 +1,38 @@
+# Python cache
 __pycache__/
 *.pyc
+*.pyo
+
+# Virtual environments
 .venv/
 venv/
+
+# Environment variables and credentials
 .env
+.env.*
+!.env.example
+secrets.json
+credentials.json
+*.pem
+*.key
+
+# Local IDE settings
 .vscode/
 .idea/
-Thumbs.db
+
+# Local assistant settings
+.claude/settings.local.json
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+
+# Operating system files
 .DS_Store
+Thumbs.db
+desktop.ini
+
+# Build outputs
+build/
+dist/
