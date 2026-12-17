@@ -78,3 +78,28 @@ def get_next_level_id(level_id, level_ids):
 def count_completed(completed_levels, level_ids):
     # Only the playable levels in level_ids are counted.
     return len([level_id for level_id in level_ids if level_id in completed_levels])
+
+
+# Star scoring: fewer hints give more stars. best_stars maps level id -> best rating.
+
+STARS_PER_LEVEL = 3
+
+
+def calculate_stars(hints_used):
+    """0 hints -> 3 stars, 1 hint -> 2 stars, 2 or 3 hints -> 1 star."""
+    return max(1, STARS_PER_LEVEL - hints_used)
+
+
+def record_best_stars(best_stars, level_id, earned):
+    """Keep the higher of the old best rating and the new one, and return it."""
+    best_stars[level_id] = max(best_stars.get(level_id, 0), earned)
+    return best_stars[level_id]
+
+
+def count_total_stars(best_stars, level_ids):
+    # One best rating per playable level, so the same level is never added twice.
+    return sum(best_stars.get(level_id, 0) for level_id in level_ids)
+
+
+def max_total_stars(level_ids):
+    return STARS_PER_LEVEL * len(level_ids)

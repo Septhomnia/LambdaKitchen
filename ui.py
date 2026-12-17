@@ -2,7 +2,16 @@ import tkinter as tk
 
 from levels import LEVELS, FUTURE_LEVEL_NAMES
 from validator import run_solution, check_solution
-from game_logic import is_level_unlocked, mark_level_completed, get_next_level_id, count_completed
+from game_logic import (
+    is_level_unlocked,
+    mark_level_completed,
+    get_next_level_id,
+    count_completed,
+    calculate_stars,
+    record_best_stars,
+    count_total_stars,
+    max_total_stars,
+)
 
 BACKGROUND_COLOR = "#F7F3EA"  # cream
 ACCENT_COLOR = "#375B48"  # sage green
@@ -22,7 +31,7 @@ LOCKED_COLOR = "#EFE6D8"  # pale wood for locked levels
 
 TITLE_FONT = ("Segoe UI", 22, "bold")
 SUBTITLE_FONT = ("Segoe UI", 11)
-PROGRESS_FONT = ("Segoe UI", 14, "bold")
+PROGRESS_FONT = ("Segoe UI", 13, "bold")
 PANEL_TITLE_FONT = ("Segoe UI", 12, "bold")
 BODY_FONT = ("Segoe UI", 11)
 SMALL_FONT = ("Segoe UI", 9)
@@ -56,6 +65,12 @@ state = {"level": None, "results_shown": False}
 # Ids of the levels the player has completed in this session.
 # A set keeps every id only once, so completing a level twice changes nothing.
 completed_levels = set()
+
+# Level id -> number of hints revealed in the current attempt.
+hints_used = {}
+
+# Level id -> best star rating earned so far (1 to 3).
+best_stars = {}
 
 
 def create_main_window(root):
@@ -100,10 +115,15 @@ def create_header(parent):
         bg=WOOD_COLOR,
     ).pack(anchor="w")
 
-    # Completed levels out of the five playable ones; updated by update_progress().
-    progress_label = tk.Label(header, font=PROGRESS_FONT, fg=ACCENT_COLOR, bg=WOOD_COLOR)
-    progress_label.grid(row=0, column=1, sticky="e")
+    # Completed levels and stars; both are updated by update_progress().
+    score_area = tk.Frame(header, bg=WOOD_COLOR)
+    score_area.grid(row=0, column=1, sticky="e")
+    progress_label = tk.Label(score_area, font=PROGRESS_FONT, fg=ACCENT_COLOR, bg=WOOD_COLOR)
+    progress_label.pack(anchor="e")
+    stars_label = tk.Label(score_area, font=PROGRESS_FONT, fg=ACCENT_COLOR, bg=WOOD_COLOR)
+    stars_label.pack(anchor="e")
     widgets["progress_label"] = progress_label
+    widgets["stars_label"] = stars_label
 
     return header
 
@@ -275,6 +295,8 @@ def create_notebook_panel(parent):
     # Text marked with the "code" tag is shown in a code font.
     notebook_text.tag_configure("code", font=NOTEBOOK_CODE_FONT, foreground=ACCENT_COLOR)
     notebook_text.tag_configure("info", foreground=MUTED_TEXT_COLOR)
+    notebook_text.tag_configure("hint_title", foreground=ACCENT_COLOR, font=BUTTON_FONT)
+    notebook_text.tag_configure("hint", foreground=ACCENT_COLOR)
 
     widgets["notebook_text"] = notebook_text
     return panel
@@ -348,10 +370,10 @@ def create_code_editor(parent):
 def create_action_buttons(parent):
     button_row = tk.Frame(parent, bg=BACKGROUND_COLOR)
 
-    # (text, background, function to call). Hint has no function yet.
+    # (text, background, function to call)
     button_styles = [
         ("Reset", WOOD_COLOR, reset_code),
-        ("Hint", WOOD_COLOR, None),
+        ("Hint", WOOD_COLOR, show_hint),
         ("Run", ACCENT_COLOR, run_code),
         ("Submit", ACCENT_COLOR, submit_code),
         ("Next Level →", WOOD_COLOR, go_to_next_level),
@@ -375,11 +397,7 @@ def create_action_buttons(parent):
             pady=4,
             cursor="hand2",
         )
-        if command is None:
-            # Disabled until the hint feature is implemented.
-            action_button.config(state="disabled", cursor="")
-        else:
-            action_button.config(command=command)
+        action_button.config(command=command)
 
         action_button.grid(row=0, column=index, sticky="ew", padx=2)
         button_row.columnconfigure(index, weight=1)
@@ -449,6 +467,7 @@ def show_level(level):
 
     show_code_template(level)
     show_notebook(level)
+    update_hint_button()
     clear_results()
 
 
@@ -497,7 +516,8 @@ def refresh_navigation():
         button = widgets["level_buttons"][level_id]
         text = level["name"]
         if level_id in completed_levels:
-            text = "✓ " + text
+            # For example "✓ Map 2★": completed, with its best rating.
+            text = "✓ " + text + " " + str(best_stars.get(level_id, 0)) + "★"
 
         if not is_level_unlocked(level_id, completed_levels, LEVEL_IDS):
             # Locked: disabled, so clicking it does nothing.
@@ -518,7 +538,8 @@ def refresh_navigation():
 def update_progress():
     """Update the header counter and the Next Level button."""
     done = count_completed(completed_levels, LEVEL_IDS)
-    widgets["progress_label"].config(text=str(done) + " / " + str(len(LEVEL_IDS)) + " Completed")
+    widgets["progress_label"].config(text="Completed: " + str(done) + " / " + str(len(LEVEL_IDS)))
+    widgets["stars_label"].config(text="★ Stars: " + total_stars_text())
 
     # Next Level works when the current level is completed and another level follows.
     level_id = state["level"]["id"]
@@ -530,6 +551,39 @@ def update_progress():
     else:
         button.config(state="disabled", cursor="", bg=WOOD_COLOR,
                       activebackground=WOOD_COLOR)
+
+
+def total_stars_text():
+    """For example "7 / 15"; the maximum comes from the number of playable levels."""
+    return str(count_total_stars(best_stars, LEVEL_IDS)) + " / " + str(max_total_stars(LEVEL_IDS))
+
+
+def star_text(count):
+    return str(count) + (" star" if count == 1 else " stars")
+
+
+def update_hint_button():
+    level = state["level"]
+    used = hints_used.get(level["id"], 0)
+    total = len(level["hints"])
+    button = widgets["hint_button"]
+    button.config(text="Hint (" + str(used) + "/" + str(total) + ")")
+    if used < total:
+        button.config(state="normal", cursor="hand2")
+    else:
+        button.config(state="disabled", cursor="")
+
+
+def show_hint():
+    """Hint button: reveal the next hint of the current level in the Chef's Notebook."""
+    level = state["level"]
+    used = hints_used.get(level["id"], 0)
+    if used >= len(level["hints"]):
+        return
+    hints_used[level["id"]] = used + 1
+    show_notebook(level)
+    widgets["notebook_text"].see("end")  # scroll to the new hint
+    update_hint_button()
 
 
 def go_to_next_level():
@@ -564,13 +618,21 @@ def show_counter_cards(input_data):
 
 def show_notebook(level):
     level_info = "Topic: " + level["topic"] + "  |  Difficulty: " + level["difficulty"]
-    set_text(widgets["notebook_text"], [
+    lines = [
         (level_info, "info"),
         (level["explanation"], None),
         ("", None),
         ("Example:", None),
         (level["example"], "code"),
-    ])
+    ]
+    # Hints revealed so far stay readable below the example.
+    used = hints_used.get(level["id"], 0)
+    if used > 0:
+        lines.append(("", None))
+        lines.append(("Hints:", "hint_title"))
+        for number in range(used):
+            lines.append((str(number + 1) + ". " + level["hints"][number], "hint"))
+    set_text(widgets["notebook_text"], lines)
 
 
 def show_feedback(message, color):
@@ -631,25 +693,55 @@ def submit_code():
         state["results_shown"] = True
         return
 
-    # Every check passed: the level is completed (only counted once).
-    mark_level_completed(completed_levels, level["id"])
+    # Every check passed: stars depend only on the hints used in this attempt.
+    level_id = level["id"]
+    used = hints_used.get(level_id, 0)
+    earned = calculate_stars(used)
+    best = record_best_stars(best_stars, level_id, earned)  # keeps the higher rating
+    mark_level_completed(completed_levels, level_id)  # a set: counted only once
     refresh_navigation()
     update_progress()
 
-    message = "Correct solution! " + report["message"]
-    next_id = get_next_level_id(level["id"], LEVEL_IDS)
-    if count_completed(completed_levels, LEVEL_IDS) == len(LEVEL_IDS):
-        message += " " + ALL_COMPLETED_MESSAGE
+    # Short summary in the visualizer; the hidden test data is never shown.
+    summary = [
+        ("Submit results:", "heading"),
+        ("Correct solution! " + report["message"], "good"),
+        ("Hints used: " + str(used) + "  →  " + star_text(earned), None),
+        ("Best rating for this level: " + star_text(best), None),
+    ]
+    next_id = get_next_level_id(level_id, LEVEL_IDS)
+    all_done = count_completed(completed_levels, LEVEL_IDS) == len(LEVEL_IDS)
+    if all_done:
+        summary.append(("Total stars: " + total_stars_text(), None))
     elif next_id is not None:
-        message += " " + LEVEL_BY_ID[next_id]["name"] + " is unlocked."
+        summary.append((LEVEL_BY_ID[next_id]["name"] + " is unlocked.", "good"))
+    set_text(widgets["visualizer_text"], summary)
+
+    if all_done:
+        message = ALL_COMPLETED_MESSAGE + " You earned " + total_stars_text() + " stars."
+    else:
+        message = "Order completed! You earned " + star_text(earned) + "."
+        if earned < 3:
+            message += " Great job! Try again without hints to improve your best rating."
     show_feedback(message, ACCENT_COLOR)
     state["results_shown"] = True
 
 
 def reset_code():
-    """Reset button: restore the starting lambda text and clear all results."""
-    set_lambda_text(state["level"]["starter_lambda"])
+    """Reset button: restore the starting lambda text and clear all results.
+
+    On a completed level, Reset also starts a fresh practice attempt without hints.
+    Completion, unlocked levels and the best rating are always kept.
+    """
+    level = state["level"]
+    set_lambda_text(level["starter_lambda"])
     clear_results()
+    if level["id"] in completed_levels:
+        hints_used[level["id"]] = 0
+        show_notebook(level)
+        update_hint_button()
+        show_feedback("Fresh practice attempt started. Your best rating is kept.", MUTED_TEXT_COLOR)
+        state["results_shown"] = True  # editing the lambda clears this note
 
 
 def format_trace(level, outcome):

@@ -1,6 +1,7 @@
 # Tests that drive the real Tkinter interface. Run with: python test_ui.py
 # A window opens briefly while the tests run.
 
+import re
 import sys
 import tkinter as tk
 import tkinter.font as tkfont
@@ -32,9 +33,16 @@ root.update()
 
 
 def start_fresh(completed=()):
-    """Start every test from a known progress state at Lambda Basics."""
+    """Start every test from a known state at Lambda Basics.
+
+    Completed levels get a best rating of 3 stars; no hints are revealed.
+    """
     ui.completed_levels.clear()
     ui.completed_levels.update(completed)
+    ui.hints_used.clear()
+    ui.best_stars.clear()
+    for level_id in completed:
+        ui.best_stars[level_id] = 3
     ui.show_level(LEVELS[0])
     root.update()
 
@@ -42,6 +50,33 @@ def start_fresh(completed=()):
 def open_all_levels():
     # Levels 1-4 completed, so all five levels can be opened (5 is not completed).
     start_fresh({1, 2, 3, 4})
+
+
+def stars_text():
+    return ui.widgets["stars_label"].cget("text")
+
+
+def hint_text():
+    return ui.widgets["hint_button"].cget("text")
+
+
+def hint_enabled():
+    return ui.widgets["hint_button"].cget("state") == "normal"
+
+
+def notebook_text():
+    return ui.widgets["notebook_text"].get("1.0", "end-1c")
+
+
+def submit_with_hints(source, hint_count):
+    """Reveal hint_count hints, then submit source."""
+    for _ in range(hint_count):
+        press("hint")
+    type_lambda(source)
+    press("submit")
+
+
+FRESH_ATTEMPT_MESSAGE = "Fresh practice attempt started. Your best rating is kept."
 
 
 def nav_text(level_id):
@@ -100,9 +135,10 @@ def test_starts_at_lambda_basics():
 
 def test_button_states():
     start_fresh()
-    for name in ["run", "submit", "reset"]:
+    for name in ["run", "submit", "reset", "hint"]:
         assert ui.widgets[name + "_button"].cget("state") == "normal", name
-    assert ui.widgets["hint_button"].cget("state") == "disabled"
+    assert hint_text() == "Hint (0/3)"
+    assert stars_text() == "★ Stars: 0 / 15"
     assert not next_enabled()
 
 
@@ -116,7 +152,7 @@ def test_initial_progress():
     for level_id in [2, 3, 4, 5]:
         assert is_locked(level_id), level_id
         assert nav_text(level_id) == "🔒 " + LEVEL_BY_ID[level_id]["name"]
-    assert progress_text() == "0 / 5 Completed"
+    assert progress_text() == "Completed: 0 / 5"
     assert not next_enabled()
 
 
@@ -138,7 +174,7 @@ def test_future_levels_stay_disabled():
                                                          "Final Challenge (soon)"]
     for button in future:
         assert button.cget("state") == "disabled"
-    assert progress_text() == "5 / 5 Completed"
+    assert progress_text() == "Completed: 5 / 5"
 
 
 def test_correct_submit_unlocks_next_level():
@@ -148,10 +184,11 @@ def test_correct_submit_unlocks_next_level():
     assert ui.completed_levels == {1}
     assert not is_locked(2) and nav_text(2) == "Map"
     assert is_locked(3)
-    assert nav_text(1) == "✓ Lambda Basics"
-    assert progress_text() == "1 / 5 Completed"
-    assert "Correct solution!" in feedback_text()
-    assert "Map is unlocked." in feedback_text()
+    assert nav_text(1) == "✓ Lambda Basics 3★"
+    assert progress_text() == "Completed: 1 / 5"
+    assert feedback_text() == "Order completed! You earned 3 stars."
+    assert "Correct solution!" in visualizer_text()
+    assert "Map is unlocked." in visualizer_text()
     assert next_enabled()
 
 
@@ -162,7 +199,7 @@ def test_failed_submit_unlocks_nothing():
         press("submit")
         assert ui.completed_levels == set(), source
         assert is_locked(2)
-        assert progress_text() == "0 / 5 Completed"
+        assert progress_text() == "Completed: 0 / 5"
         assert not next_enabled()
 
 
@@ -173,7 +210,7 @@ def test_run_does_not_change_progress():
     assert "Match!" in visualizer_text()
     assert ui.completed_levels == set()
     assert is_locked(2)
-    assert progress_text() == "0 / 5 Completed"
+    assert progress_text() == "Completed: 0 / 5"
     assert not next_enabled()
 
 
@@ -185,7 +222,7 @@ def test_completed_levels_stay_accessible():
     assert ui.state["level"]["id"] == 2
     select_level(1)
     assert ui.state["level"]["id"] == 1
-    assert nav_text(1) == "✓ Lambda Basics"
+    assert nav_text(1) == "✓ Lambda Basics 3★"
     assert next_enabled()  # level 1 is completed and Map follows it
 
 
@@ -195,7 +232,7 @@ def test_duplicate_completion_counts_once():
         type_lambda(source)
         press("submit")
     assert ui.completed_levels == {1}
-    assert progress_text() == "1 / 5 Completed"
+    assert progress_text() == "Completed: 1 / 5"
 
 
 def test_reset_keeps_progress():
@@ -204,9 +241,11 @@ def test_reset_keeps_progress():
     press("submit")
     press("reset")
     assert ui.completed_levels == {1}
-    assert progress_text() == "1 / 5 Completed"
+    assert progress_text() == "Completed: 1 / 5"
     assert not is_locked(2)
-    assert results_are_cleared()
+    assert ui.widgets["lambda_text"].get() == "lambda x: "
+    assert visualizer_text() == ui.VISUALIZER_PLACEHOLDER
+    assert feedback_text() == FRESH_ATTEMPT_MESSAGE
 
 
 def test_wrong_attempt_keeps_completion():
@@ -219,9 +258,9 @@ def test_wrong_attempt_keeps_completion():
         assert feedback_text().startswith("Not correct yet.")
     type_lambda("lambda x: x + 100")  # editing does not revoke either
     assert ui.completed_levels == {1}
-    assert nav_text(1) == "✓ Lambda Basics"
+    assert nav_text(1) == "✓ Lambda Basics 3★"
     assert not is_locked(2)
-    assert progress_text() == "1 / 5 Completed"
+    assert progress_text() == "Completed: 1 / 5"
 
 
 def test_next_level_button():
@@ -241,7 +280,7 @@ def test_complete_all_levels():
         assert ui.state["level"]["id"] == level_id
         type_lambda(CORRECT[level_id])
         press("submit")
-        assert progress_text() == str(level_id) + " / 5 Completed"
+        assert progress_text() == "Completed: " + str(level_id) + " / 5"
         if level_id < 5:
             press("next")
     assert ui.completed_levels == {1, 2, 3, 4, 5}
@@ -253,7 +292,136 @@ def test_complete_all_levels():
     # The player can still go back to any level.
     select_level(2)
     assert ui.state["level"]["id"] == 2
-    assert progress_text() == "5 / 5 Completed"
+    assert progress_text() == "Completed: 5 / 5"
+
+
+# --- Hints and stars ---
+
+def test_hints_are_revealed_one_at_a_time():
+    start_fresh()
+    hints = LEVEL_BY_ID[1]["hints"]
+    assert "Hints:" not in notebook_text()
+    for count in range(1, 4):
+        press("hint")
+        assert hint_text() == "Hint (" + str(count) + "/3)"
+        for number in range(3):
+            shown = str(number + 1) + ". " + hints[number]
+            assert (shown in notebook_text()) == (number < count), (count, number)
+        # The explanation and example stay readable above the hints.
+        assert LEVEL_BY_ID[1]["explanation"] in notebook_text()
+    assert not hint_enabled()
+    press("hint")  # a disabled button ignores clicks
+    assert ui.hints_used[1] == 3
+
+
+def test_hints_do_not_reveal_answers():
+    for level in LEVELS:
+        reference = CORRECT[level["id"]]
+        body = reference.split(":", 1)[1].strip()  # for example "x * 2"
+        for hint in level["hints"]:
+            assert reference not in hint and body not in hint, hint
+            assert not re.search(r"lambda\s+\w+(\s*,\s*\w+)*\s*:", hint), hint  # no lambda code
+            for case in level["test_cases"]:
+                answer = case["expected_output"]
+                if isinstance(answer, list) or abs(answer) >= 10:
+                    assert str(answer) not in hint, hint
+
+
+def test_hints_survive_level_switch_and_reset():
+    start_fresh({1})
+    select_level(2)
+    press("hint")
+    press("hint")
+    select_level(1)
+    assert hint_text() == "Hint (0/3)"
+    select_level(2)
+    assert hint_text() == "Hint (2/3)"
+    assert "2. " + LEVEL_BY_ID[2]["hints"][1] in notebook_text()
+    press("reset")  # Map is not completed, so its hints are kept
+    assert hint_text() == "Hint (2/3)"
+    assert ui.hints_used[2] == 2
+
+
+def test_run_and_failed_submit_give_no_stars():
+    start_fresh()
+    type_lambda(CORRECT[1])
+    press("run")
+    for source in [WRONG[1], "lambda x: x *", ""]:
+        type_lambda(source)
+        press("submit")
+    assert ui.best_stars == {}
+    assert stars_text() == "★ Stars: 0 / 15"
+    # Wrong attempts and Run do not cost stars either.
+    type_lambda(CORRECT[1])
+    press("submit")
+    assert ui.best_stars == {1: 3}
+
+
+def test_stars_depend_on_hints():
+    for hint_count, expected in [(0, 3), (1, 2), (2, 1), (3, 1)]:
+        start_fresh()
+        submit_with_hints(CORRECT[1], hint_count)
+        assert ui.best_stars == {1: expected}, hint_count
+        assert "You earned " + ui.star_text(expected) + "." in feedback_text()
+        assert ("Try again without hints" in feedback_text()) == (expected < 3)
+        assert stars_text() == "★ Stars: " + str(expected) + " / 15"
+        assert nav_text(1) == "✓ Lambda Basics " + str(expected) + "★"
+
+
+def test_duplicate_submit_does_not_add_stars():
+    start_fresh()
+    submit_with_hints(CORRECT[1], 1)
+    for source in [CORRECT[1], EQUIVALENT[1], CORRECT[1]]:
+        type_lambda(source)
+        press("submit")
+    assert ui.best_stars == {1: 2}
+    assert stars_text() == "★ Stars: 2 / 15"
+
+
+def test_replay_improves_best_rating():
+    start_fresh()
+    submit_with_hints(CORRECT[1], 2)
+    assert ui.best_stars[1] == 1
+    press("reset")  # completed level: fresh practice attempt
+    assert hint_text() == "Hint (0/3)"
+    assert "Hints:" not in notebook_text()
+    assert feedback_text() == FRESH_ATTEMPT_MESSAGE
+    assert ui.completed_levels == {1} and not is_locked(2)
+    submit_with_hints(CORRECT[1], 0)
+    assert ui.best_stars[1] == 3
+    assert stars_text() == "★ Stars: 3 / 15"
+
+
+def test_lower_replay_keeps_best_rating():
+    start_fresh()
+    submit_with_hints(CORRECT[1], 0)
+    press("reset")
+    submit_with_hints(CORRECT[1], 3)
+    assert ui.best_stars[1] == 3
+    assert "You earned 1 star." in feedback_text()
+    assert "Best rating for this level: 3 stars" in visualizer_text()
+    assert stars_text() == "★ Stars: 3 / 15"
+    assert progress_text() == "Completed: 1 / 5"
+
+
+def test_total_stars_never_exceed_maximum():
+    start_fresh()
+    for level_id in LEVEL_IDS:
+        type_lambda(CORRECT[level_id])
+        press("submit")
+        type_lambda(CORRECT[level_id])
+        press("submit")  # a second submit adds nothing
+        if level_id < 5:
+            press("next")
+    assert stars_text() == "★ Stars: 15 / 15"
+    assert "You earned 15 / 15 stars." in feedback_text()
+    for level_id in LEVEL_IDS:
+        select_level(level_id)
+        press("reset")
+        type_lambda(CORRECT[level_id])
+        press("submit")
+    assert stars_text() == "★ Stars: 15 / 15"
+    assert progress_text() == "Completed: 5 / 5"
 
 
 def test_fixed_code_is_read_only():
@@ -304,8 +472,8 @@ def test_submit_correct_and_equivalent():
         for source in [CORRECT[level_id], EQUIVALENT[level_id]]:
             type_lambda(source)
             press("submit")
-            assert feedback_text().startswith("Correct solution!"), (level_id, source)
-            assert "All " + str(total) + " checks passed" in feedback_text()
+            assert "Correct solution!" in visualizer_text(), (level_id, source)
+            assert "All " + str(total) + " checks passed" in visualizer_text()
 
 
 def test_submit_wrong_does_not_reveal_test_data():
@@ -352,7 +520,11 @@ def test_reset():
         press("run")
         press("reset")
         assert ui.widgets["lambda_text"].get() == LEVEL_BY_ID[level_id]["starter_lambda"]
-        assert results_are_cleared()
+        assert visualizer_text() == ui.VISUALIZER_PLACEHOLDER
+        if level_id in ui.completed_levels:
+            assert feedback_text() == FRESH_ATTEMPT_MESSAGE
+        else:
+            assert feedback_text() == ui.FEEDBACK_PLACEHOLDER
         assert card_values() == cards_before
 
 
@@ -403,6 +575,14 @@ def test_layout_sizes():
         open_all_levels()
         for level_id in LEVEL_BY_ID:
             select_level(level_id)
+            for _ in range(3):
+                press("hint")  # all hints revealed: the longest notebook
+            notebook = ui.widgets["notebook_text"]
+            notebook.see("end")
+            root.update()
+            box = notebook.dlineinfo("end-1c linestart")
+            if box is None or box[1] + box[3] > notebook.winfo_height():
+                problems.append((size, level_id, "last hint not reachable"))
             type_lambda(CORRECT[level_id])
             press("run")  # fill the visualizer with a real trace
             for column in columns:
@@ -426,8 +606,9 @@ def test_layout_sizes():
             for button in navigation.winfo_children() + ui.widgets["next_button"].master.winfo_children():
                 if button.winfo_reqwidth() > button.winfo_width() + 2:
                     problems.append((size, level_id, "button text cut: " + button.cget("text")))
-            # The longest feedback: the final congratulations after the last submit.
-            if level_id == 5:
+            # Submit with 3 hints gives the longest star feedback; on level 5 it is
+            # also the final congratulations.
+            if level_id in (4, 5):
                 press("submit")
                 for column in columns:
                     if column.winfo_reqheight() > column.winfo_height():
@@ -451,6 +632,15 @@ ALL_TESTS = [
     test_wrong_attempt_keeps_completion,
     test_next_level_button,
     test_complete_all_levels,
+    test_hints_are_revealed_one_at_a_time,
+    test_hints_do_not_reveal_answers,
+    test_hints_survive_level_switch_and_reset,
+    test_run_and_failed_submit_give_no_stars,
+    test_stars_depend_on_hints,
+    test_duplicate_submit_does_not_add_stars,
+    test_replay_improves_best_rating,
+    test_lower_replay_keeps_best_rating,
+    test_total_stars_never_exceed_maximum,
     test_fixed_code_is_read_only,
     test_reduce_template_order,
     test_run_shows_real_steps,

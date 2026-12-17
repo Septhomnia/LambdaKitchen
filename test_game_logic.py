@@ -14,6 +14,10 @@ from game_logic import (
     mark_level_completed,
     get_next_level_id,
     count_completed,
+    calculate_stars,
+    record_best_stars,
+    count_total_stars,
+    max_total_stars,
 )
 from levels import LEVELS
 
@@ -165,6 +169,31 @@ def test_count_completed():
     assert count_completed({1, 99}, PLAYABLE_IDS) == 1
 
 
+def test_calculate_stars():
+    assert calculate_stars(0) == 3
+    assert calculate_stars(1) == 2
+    assert calculate_stars(2) == 1
+    assert calculate_stars(3) == 1
+
+
+def test_record_best_stars_keeps_the_best():
+    best = {}
+    assert record_best_stars(best, 1, 1) == 1
+    assert record_best_stars(best, 1, 3) == 3  # a better replay improves it
+    assert record_best_stars(best, 1, 2) == 3  # a worse replay does not lower it
+    assert best == {1: 3}
+
+
+def test_total_stars():
+    assert max_total_stars(PLAYABLE_IDS) == 15
+    assert count_total_stars({}, PLAYABLE_IDS) == 0
+    assert count_total_stars({1: 3, 2: 1}, PLAYABLE_IDS) == 4
+    # Ids that are not playable levels are not counted.
+    assert count_total_stars({1: 3, 99: 3}, PLAYABLE_IDS) == 3
+    all_best = {level_id: 3 for level_id in PLAYABLE_IDS}
+    assert count_total_stars(all_best, PLAYABLE_IDS) == max_total_stars(PLAYABLE_IDS)
+
+
 ALL_TESTS = [
     test_lambda,
     test_map,
@@ -183,6 +212,9 @@ ALL_TESTS = [
     test_mark_level_completed_once,
     test_next_level_id,
     test_count_completed,
+    test_calculate_stars,
+    test_record_best_stars_keeps_the_best,
+    test_total_stars,
 ]
 
 
