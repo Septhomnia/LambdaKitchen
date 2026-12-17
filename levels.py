@@ -28,6 +28,12 @@ LEVELS = [
             "After the colon, write one expression that uses the parameter.",
             "Doubling means multiplying the parameter by 2.",
         ],
+        # Extra checks used by Submit. They are not shown on screen.
+        "test_cases": [
+            {"input_data": 10, "expected_output": 20},
+            {"input_data": 0, "expected_output": 0},
+            {"input_data": -4, "expected_output": -8},
+        ],
     },
     {
         "id": 2,
@@ -53,6 +59,11 @@ LEVELS = [
             "Your lambda receives one quantity and must return the new quantity.",
             "Tripling means multiplying that one quantity by 3.",
         ],
+        "test_cases": [
+            {"input_data": [1, 5], "expected_output": [3, 15]},
+            {"input_data": [0, -2], "expected_output": [0, -6]},
+            {"input_data": [], "expected_output": []},
+        ],
     },
     {
         "id": 3,
@@ -77,6 +88,11 @@ LEVELS = [
             "filter() keeps an item only when your lambda returns True.",
             "Your lambda should compare one quantity with a number.",
             "Use the > comparison operator with the number 2.",
+        ],
+        "test_cases": [
+            {"input_data": [3, 2, 7, 0], "expected_output": [3, 7]},
+            {"input_data": [1, 2], "expected_output": []},
+            {"input_data": [], "expected_output": []},
         ],
     },
     {
@@ -107,6 +123,11 @@ LEVELS = [
             "reduce() combines the list into one value, two values at a time.",
             "Your lambda needs two parameters: the total so far and the next quantity.",
             "Return the sum of the two parameters.",
+        ],
+        "test_cases": [
+            {"input_data": [10], "expected_output": 10},
+            {"input_data": [1, 1, 1], "expected_output": 3},
+            {"input_data": [-2, 5], "expected_output": 3},
         ],
     },
     {
@@ -144,6 +165,12 @@ LEVELS = [
             "make_portion returns a function: the lambda you write inside it.",
             "Your lambda can use serving_count, because it is created inside make_portion.",
             "Multiply each quantity by serving_count inside the lambda.",
+        ],
+        # Each case has its own serving_count, so the captured value changes.
+        "test_cases": [
+            {"input_data": [2, 3], "serving_count": 2, "expected_output": [4, 6]},
+            {"input_data": [1, 2, 3, 5], "serving_count": 3, "expected_output": [3, 6, 9, 15]},
+            {"input_data": [0, 7], "serving_count": 1, "expected_output": [0, 7]},
         ],
     },
 ]
