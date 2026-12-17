@@ -5,14 +5,15 @@ Topic: **Lambda Expression and Higher-Order Function Visualizer**
 
 ## Idea
 
-Lambda Kitchen is an educational cooking puzzle game. Players receive customer
-orders and write Python lambda expressions to transform ingredient quantities.
-Step-by-step visualizations show how lambdas, `map`, `filter`, `reduce` and
-closures work, so each level is solved by understanding the concept.
+Lambda Kitchen is an educational cooking puzzle game. Customers place orders,
+and the player writes one Python lambda expression to prepare each order. The
+game then shows, step by step, how the lambda was really called by `map()`,
+`filter()`, `functools.reduce()` or a closure.
 
 ## Requirements
 
 - Python 3 with Tkinter (included in the standard Python installer on Windows)
+- No other packages
 
 ## How to Run
 
@@ -28,115 +29,100 @@ python test_validator.py
 python test_ui.py
 ```
 
-- `test_game_logic.py` tests the functional programming engine, the level
-  progression rules and the star scoring functions (20 tests).
-- `test_validator.py` tests the expression evaluator and the execution trace,
-  and also reruns the engine tests (26 tests).
-- `test_ui.py` drives the real Tkinter interface: Run, Submit, Reset, level
-  switching, clearing old results, locked and completed levels, the Next
-  Level button, completing all five levels, hints, stars, replays and window
-  sizes (34 tests).
-  A window opens briefly while it runs.
+- `test_game_logic.py`: the functional programming engine, level progression
+  and star scoring (20 tests).
+- `test_validator.py`: the restricted evaluator and the execution trace; it
+  also reruns the engine tests (26 tests).
+- `test_ui.py`: drives the real Tkinter window: Run, Submit, Reset, Hint, Next
+  Level, locked and completed levels, stars, images and fallbacks, animations
+  and their cancellation, and the layout at 900x650, 1200x800 and 1600x1000
+  (43 tests). A window opens briefly while it runs.
 
-Each script prints PASS or FAIL for every test and exits with code 1 if any test fails.
-Current result: all 80 tests pass (20 + 26 + 34).
+Each script prints PASS or FAIL for every test and exits with code 1 if any
+test fails. Current result: all 89 tests pass (20 + 26 + 43).
 
 ## File Structure
 
 | Path | Purpose |
 |------|---------|
 | `main.py` | Entry point: creates the window and starts the app |
-| `ui.py` | Tkinter interface: layout, level navigation, progress and stars, code editor, Reset / Hint / Run / Submit / Next Level and the execution visualizer |
-| `levels.py` | Level data: a list of dictionaries (order, input, expected output, code template, starter lambda, explanation, example, hints, extra test cases) |
-| `game_logic.py` | Functional programming engine (`apply_lambda`, `apply_map`, `apply_filter`, `apply_reduce`, `make_closure`, `execute_level`) progression rules (`is_level_unlocked`, `mark_level_completed`, `get_next_level_id`, `count_completed`) and star scoring (`calculate_stars`, `record_best_stars`, `count_total_stars`, `max_total_stars`) |
-| `validator.py` | Restricted lambda expression evaluator: `create_function`, `run_solution`, `check_solution` |
-| `test_game_logic.py` | Tests for the engine (plain `assert`, no extra packages) |
-| `test_validator.py` | Tests for the evaluator and the execution trace (plain `assert`, no extra packages) |
-| `test_ui.py` | Tests that drive the real interface (plain `assert`, no extra packages) |
-| `assets/ingredients/` | Ingredient images |
-| `assets/characters/` | Customer character images |
-| `assets/backgrounds/` | Background images |
+| `ui.py` | Tkinter interface: layout, navigation, customer panel, ingredient cards, code editor, buttons, hints, stars and animations |
+| `visualizer.py` | Turns the recorded calls of the player's lambda into the lines shown in the Execution Visualizer (plain text formatting, no Tkinter) |
+| `levels.py` | Level data: a list of dictionaries (order, customer, ingredients, input, expected output, code template, explanation, example, hints, hidden test cases) |
+| `game_logic.py` | Functional programming engine (`apply_lambda`, `apply_map`, `apply_filter`, `apply_reduce`, `make_closure`, `execute_level`), progression rules and star scoring |
+| `validator.py` | Restricted lambda evaluator: `create_function`, `run_solution`, `check_solution`, `make_traced_function` |
+| `test_game_logic.py`, `test_validator.py`, `test_ui.py` | Tests (plain `assert`, no extra packages) |
+| `assets/characters/`, `assets/ingredients/`, `assets/backgrounds/` | Optional PNG images (none are included yet) |
+
+## The Five Levels
+
+| Level | Customer | Order | Concept |
+|-------|----------|-------|---------|
+| 1. Lambda Basics | Mila | Double the amount! | a lambda is a value that can be called |
+| 2. Map | Tomas | Triple every ingredient quantity! | `map()` |
+| 3. Filter | Priya | Keep quantities greater than 2! | `filter()` and predicates |
+| 4. Reduce | Grandpa Leo | Calculate the total quantity! | `functools.reduce()` |
+| 5. Closures | The Rivera Family | Prepare a recipe for four people! | a lambda that remembers `serving_count` |
+
+Customer names and ingredient names are for display only. They never change
+the input data or the expected results.
 
 ## Playing a Level
 
 The code editor shows the level's Python code. Only the highlighted lambda
-line can be edited, and only that line is sent to the evaluator; the code
-around it is read-only and is never run. Lambda Basics starts with
-`lambda x: ` filled in; in the other levels the player writes the whole lambda.
+line can be edited, and only that line is checked; the code around it is
+read-only and is never run.
 
-- **Run** checks the lambda, runs it on the level's input and shows the real
-  execution steps, the actual output next to the expected output, and short
-  feedback. Run never completes or unlocks a level.
-- **Submit** checks the lambda on the main challenge and on extra hidden
-  checks, and shows whether the solution is correct and how many checks
-  passed. Any equivalent correct lambda is accepted. The hidden inputs and
-  answers are never shown. When every check passes, the level is completed
-  (see Level Progression below).
-- **Reset** restores the starting lambda and clears the steps and feedback
-  (see Replaying a Level below for completed levels).
-- **Hint (n/3)** reveals the next hint (see Progressive Hints below).
+- **Run** runs the lambda on the order and shows every real step, the actual
+  output and the expected output. Run never completes a level.
+- **Submit** checks the lambda on the order and on hidden test cases. Any
+  equivalent correct lambda is accepted; the hidden data is never shown.
+- **Reset** restores the starting lambda and clears the results.
+- **Hint (n/3)** reveals the next hint in the Chef's Notebook.
+- **Next Level →** opens the next level once the current one is completed.
 
 Old results are cleared when the level changes, on Reset, when the lambda is
-edited after a Run or Submit, and at the start of every new Run.
+edited and at the start of every Run or Submit.
 
-### Execution visualizer
+## Execution Visualizer
 
-`run_solution(level, source, trace=True)` wraps the player's function in a
-small closure that records every call (its inputs and its result) and then
-passes the wrapped function to the engine. The steps therefore come from the
-real `map()`, `filter()`, `reduce()` and closure calls; the function is not
-run a second time just for the display.
+`run_solution(level, source, trace=True)` wraps the player's function with
+`make_traced_function`, a small closure that writes down every call (its
+inputs and its output). The engine then uses the wrapped function, so the
+steps come from the real `map()`, `filter()`, `reduce()` and closure calls.
+The lambda is never run a second time just for the display.
 
-- Lambda Basics: input → result
-- Map: each ingredient → new value
-- Filter: each ingredient → True / False, kept or removed, and the filtered list
-- Reduce: the accumulator and the next item → new accumulator, and the final value
-- Closures: the captured `serving_count`, then each ingredient → new value
+`visualizer.py` only formats these recorded calls as text:
 
-The ingredient cards always show the original input; the computed result is
-shown separately in the visualizer.
+- Lambda Basics: input → lambda → output
+- Map: each ingredient and its new quantity, for example `Tomato   2 → 6`
+- Filter: each ingredient with `✓ kept` (green) or `✗ removed` (rose), and the filtered list
+- Reduce: every step with the accumulator and the next item, and the final value
+- Closures: the captured `serving_count`, then each ingredient and its new quantity
 
-## Level Progression
+The ingredient cards on the Kitchen Counter always show the original input.
 
-- Only Lambda Basics is open when the game starts. Map, Filter, Reduce and
-  Closures are locked and open one after another.
-- A level is completed only when **Submit** passes every check (the main order
-  and the hidden checks). Completing it unlocks the next level.
-- Run, a failed Submit, Reset and editing the lambda never change progress.
-  A wrong attempt on a completed level does not undo its completion.
-- The level bar shows each level's state:
-  - locked levels show 🔒 and cannot be opened
-  - completed levels show ✓ and can always be opened again
-  - the selected level is dark green
-  - Debugging and Final Challenge are marked "(soon)" and stay disabled
-- The header shows live progress, for example `Completed: 2 / 5`. Only the five
-  playable levels are counted.
-- The **Next Level →** button is enabled when the current level is completed
-  and another level follows it. It opens that level.
-- After all five levels are completed, the feedback shows
-  "Congratulations! You have completed all core lessons." The game stays open
-  and every level can be revisited.
+## Animations
 
-## Progressive Hints
+Animations use only Tkinter's `after()`, so the window never freezes (no
+`time.sleep()` and no threads):
 
-- Each level has three hints. The **Hint (n/3)** button reveals them one at a
-  time, for example `Hint (0/3)` → `Hint (1/3)`.
-- Revealed hints are listed in the Chef's Notebook under the explanation and
-  the example, and they stay readable. The notebook scrolls to the new hint.
-- Revealed hints stay when the player switches to another level and comes back.
-- The button is disabled at `Hint (3/3)`.
-- Hints explain the idea in words. They never contain lambda code, the
-  reference solution or the answers of the hidden checks (a test checks this).
-  The third hint of each level is deliberately strong.
+- after Run, the steps are highlighted one after another together with their
+  ingredient card
+- a correct output makes the feedback glow briefly
+- a successful Submit makes the star counter blink
 
-## Star Rating
+All text is shown immediately; animations only change colors, so they never
+change results, completion or stars. Pending animations are cancelled on
+Reset, level change, editing, a new Run or Submit and when the window closes.
+When an animation ends, the visualizer shows its first line.
 
-Stars are calculated by a small pure function in `game_logic.py`:
+## Hints and Stars
 
-```python
-def calculate_stars(hints_used):
-    return max(1, STARS_PER_LEVEL - hints_used)  # STARS_PER_LEVEL = 3
-```
+- Each level has three hints, revealed one at a time. Revealed hints stay
+  visible when switching levels. Hints describe the idea in words and never
+  contain lambda code or the hidden answers.
+- Stars are given only when Submit passes every check:
 
 | Hints used | Stars |
 |-----------|-------|
@@ -144,115 +130,63 @@ def calculate_stars(hints_used):
 | 1 | 2 |
 | 2 or 3 | 1 |
 
-- Stars are awarded only when **Submit** passes every check.
-- There is no penalty for Run, failed submits, editing the lambda or time.
-- After a successful Submit the feedback shows the earned stars, for example
-  "Order completed! You earned 3 stars.", and the visualizer shows a short
-  summary (checks passed, hints used, stars, best rating).
+- Each level keeps its best rating (`max()`), so replaying can only improve
+  it. The header shows `Completed: X / 5` and `★ Stars: Y / 15`.
+- Reset on a completed level starts a fresh practice attempt without hints;
+  completion and the best rating are kept.
 
-### Best score tracking
+## Level Progression
 
-- `best_stars` is a dictionary: level id → best rating. A new rating is stored
-  with `max()`, so a level keeps its best result.
-- The total is calculated from `best_stars`, which has one value per level, so
-  repeated submits can never add the same level twice.
-- The maximum (15) is derived from the five playable levels: 3 stars × 5.
-- The header shows `Completed: X / 5` and `★ Stars: Y / 15`.
-- Completed levels show their best rating in the level bar, for example
-  `✓ Map 2★`.
-- When all five levels are completed, the feedback also shows the total, for
-  example "You earned 12 / 15 stars."
+- Only Lambda Basics is open at the start. Each correct Submit unlocks the
+  next level.
+- The level bar shows locked levels with 🔒, completed levels with ✓ and their
+  best rating (for example `✓ Map 2★`), and the selected level in dark green.
+- Run, a failed Submit, Reset and editing never change progress.
+- After all five levels: "Congratulations! You have completed all core lessons."
+- Progress, hints and stars last for the current session only. Nothing is
+  saved to a file.
 
-### Replaying a level
+## Optional Images
 
-- **Reset on a level that is not completed** clears the editor and results and
-  keeps the number of revealed hints.
-- **Reset on a completed level** starts a fresh practice attempt: its hints go
-  back to 0, while completion, unlocked levels and the best rating are kept.
-- A better replay (fewer hints) improves the best rating; a worse replay never
-  lowers it.
+PNG files are loaded with `tk.PhotoImage` from paths relative to the project
+folder. Large images are scaled down. If a file is missing or not a valid PNG,
+a colored circle with initials is drawn instead, so the game works without any
+images. Expected file names:
 
-## Session-based Progress
-
-`completed_levels` (a set), `hints_used` and `best_stars` (dictionaries) are
-kept in memory. A set stores each id only once, so completing a level again
-does not count twice. Everything lasts for the current session only: it starts
-again from Lambda Basics with no hints and no stars when the app is closed,
-and nothing is saved to a file.
+- customers: `assets/characters/mila.png`, `tomas.png`, `priya.png`, `leo.png`, `rivera.png`
+- ingredients: `assets/ingredients/<name>.png` in lower case, for example `tomato.png`
 
 ## Restricted Expression Evaluator
 
-`validator.py` turns a player's lambda text into a Python function without
-running the text as Python code:
+`validator.py` never runs the player's text as Python code (`eval()`,
+`exec()` and `compile()` are not used):
 
-1. The text is parsed with `ast.parse(source, mode="eval")` into an AST
-   (a tree that describes the expression).
-2. The root must be a lambda with the right number of parameters for the level.
-3. The whole tree is checked against a short list of allowed nodes before
-   anything is evaluated.
+1. The text is parsed with `ast.parse(source, mode="eval")` into a tree.
+2. The root must be a lambda with the right number of parameters.
+3. Every node is checked against a short list of allowed operations.
 4. The tree is evaluated by our own recursive function.
-   `eval()`, `exec()` and `compile()` are never used.
 
-Limits: 256 characters, 64 AST nodes, AST depth 12, constants up to
-1,000,000 and results up to 10^12. Division by zero, unknown names and
-unsupported syntax are rejected with a short, friendly message.
+Supported: whole numbers, the lambda's parameters, `serving_count` (Closures
+only), `+ - * // %`, one comparison (`== != < <= > >=`), unary `+`, `-`,
+`not` and parentheses. Limits: 256 characters, 64 AST nodes, depth 12,
+constants up to 1,000,000 and results up to 10^12.
 
-`run_solution(level, source)` runs the expression on the level's input.
-With `trace=True` it also returns the execution steps (see below).
-`check_solution(level, source)` runs it on the challenge and on the extra
-test cases in `levels.py` and compares the results. The code text is never
-compared, so any equivalent correct answer is accepted.
-
-This is a restricted evaluator for a small expression subset used by the
-game. It is **not** a general Python sandbox.
-
-### Supported expressions
-
-- Integer constants
-- Lambda parameters
-- `serving_count`, in the Closures level only
-- `+`, `-`, `*`, `//`, `%`
-- `==`, `!=`, `<`, `<=`, `>`, `>=` (one comparison at a time)
-- Unary `+` and `-`, and `not`
-- Parentheses
-
-### Expression limitations
-
-- Whole numbers only (no floats, strings or `True`/`False` constants)
-- No `and` / `or`, no chained comparisons such as `1 < x < 5`
-- No `**` and no `/` (use `//`)
-- Only a single lambda expression is accepted; the code around it in the
-  editor is fixed and is not run
+This is a restricted evaluator for the game, **not** a general Python sandbox.
 
 ## Status
 
-Phase 8: progressive hints and star scoring
+Phase 9: visual design and lightweight animations.
 
-- Full application layout
-- Five playable levels: Lambda Basics, Map, Filter, Reduce, Closures
-- Selecting a level updates the order, ingredients, expected output,
-  code editor and Chef's Notebook
-- Engine in `game_logic.py` built on real lambdas, `map()`, `filter()`,
-  `functools.reduce()` and closures
-- Restricted AST-based evaluator in `validator.py` for player expressions
-- Working Run, Submit and Reset buttons
-- Execution visualizer that shows the real recorded steps
-- Sequential level unlocking, completed-level navigation, a live
-  `Completed: X / 5` counter and a Next Level button
-- Progressive hints (three per level) and star scoring with best ratings and
-  a live `Stars: Y / 15` counter
-- Engine, evaluator, trace, progression, scoring and interface are covered by tests
+## Current Limitations
 
-### Current limitations
-
-- Progress, hints and stars are not saved; they reset when the app is closed
-- The Debugging and Final Challenge levels (6 and 7) are not available yet
-- Only the small expression subset listed above is supported; the evaluator
-  is not a Python sandbox
-- At the smallest window size (900x650) long traces do not fit in the
-  visualizer at once; scroll it to see the remaining lines (the same applies
-  to the Chef's Notebook when hints are revealed)
-- The level bar is tight at 900 px wide: with all five levels completed and
-  rated, the narrowest button has only a few pixels to spare
-- The third hint of each level is deliberately strong and describes the
-  solution in words
+- No PNG images are included yet, so the drawn fallbacks are shown everywhere.
+  The fallback circles have no anti-aliasing.
+- Progress, hints and stars are not saved; they reset when the app closes.
+- Debugging and Final Challenge (levels 6 and 7) are planned future levels
+  and are not shown yet.
+- Only whole numbers and the operations listed above are supported (no
+  floats, strings, `and` / `or`, `**`, `/` or chained comparisons).
+- At the smallest window size (900x650) longer traces and the Chef's Notebook
+  need scrolling to see every line.
+- The level bar is tight at 900 px wide when every level is completed and rated.
+- The third hint of each level is deliberately strong.

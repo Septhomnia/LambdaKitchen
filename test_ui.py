@@ -1,13 +1,18 @@
 # Tests that drive the real Tkinter interface. Run with: python test_ui.py
 # A window opens briefly while the tests run.
 
+import copy
+import os
 import re
+import shutil
 import sys
+import tempfile
+import time
 import tkinter as tk
 import tkinter.font as tkfont
 
 import ui
-from levels import LEVELS
+from levels import LEVELS, FUTURE_LEVEL_NAMES
 from test_game_logic import run_tests
 
 LEVEL_BY_ID = {level["id"]: level for level in LEVELS}
@@ -20,11 +25,13 @@ EQUIVALENT = {1: "lambda n: n + n", 2: "lambda v: 3 * v", 3: "lambda x: not x <=
 WRONG = {1: "lambda x: x * 3", 2: "lambda x: x + 3", 3: "lambda x: x < 2",
          4: "lambda a, b: a * b", 5: "lambda q: q + serving_count"}
 EXPECTED_STEP_LINES = {
-    1: ["3 → 6"],
-    2: ["2 → 6", "3 → 9", "4 → 12"],
-    3: ["2 → False   removed", "5 → True   kept", "Filtered list: [5, 4]"],
-    4: ["acc=2, item=5 → 7", "acc=7, item=3 → 10", "acc=10, item=4 → 14", "Final value: 14"],
-    5: ["Captured serving_count = 4", "1 → 4", "5 → 20"],
+    1: ["input:   Eggs = 3", "lambda:  lambda x: x * 2", "output:  6"],
+    2: ["Tomato   2 → 6", "Carrot   3 → 9", "Onion    4 → 12"],
+    3: ["Pepper   2 → False      ✗ removed", "Mushroom 5 → True       ✓ kept",
+        "Filtered list: [5, 4]"],
+    4: ["Step 1:  acc=2, item=5 (Sugar) → 7", "Step 2:  acc=7, item=3 (Butter) → 10",
+        "Step 3:  acc=10, item=4 (Milk) → 14", "Final value: 14"],
+    5: ["Captured serving_count = 4", "Rice     1 → 4", "Peas     5 → 20"],
 }
 
 root = tk.Tk()
@@ -118,7 +125,7 @@ def feedback_text():
 
 
 def card_values():
-    return [card.winfo_children()[0].cget("text") for card in ui.widgets["card_row"].winfo_children()]
+    return ui.card_quantity_texts()
 
 
 def results_are_cleared():
@@ -165,15 +172,14 @@ def test_locked_level_does_not_open():
     assert ui.widgets["lambda_text"].get() == "lambda x: "
 
 
-def test_future_levels_stay_disabled():
+def test_navigation_shows_five_levels():
     start_fresh({1, 2, 3, 4, 5})
     navigation = ui.widgets["level_buttons"][1].master
-    future = [button for button in navigation.winfo_children()
-              if button not in ui.widgets["level_buttons"].values()]
-    assert [button.cget("text") for button in future] == ["Debugging (soon)",
-                                                         "Final Challenge (soon)"]
-    for button in future:
-        assert button.cget("state") == "disabled"
+    buttons = navigation.winfo_children()
+    assert len(buttons) == 5
+    assert set(buttons) == set(ui.widgets["level_buttons"].values())
+    # Future levels are kept as data for later, but not shown.
+    assert FUTURE_LEVEL_NAMES == ["Debugging", "Final Challenge"]
     assert progress_text() == "Completed: 5 / 5"
 
 
@@ -617,12 +623,215 @@ def test_layout_sizes():
     assert not problems, problems
 
 
+# --- Phase 9: images, cards, customers and animations ---
+
+def pending_after_jobs():
+    return set(root.tk.splitlist(root.tk.call("after", "info")))
+
+
+def wait_for_animations(limit=5.0):
+    """Let the after() callbacks run, like the real main loop would."""
+    end = time.monotonic() + limit
+    while pending_after_jobs() & set(ui.animation_jobs) and time.monotonic() < end:
+        root.update()
+        time.sleep(0.02)  # only in the test, never in the game
+    root.update()
+
+
+def no_animation_left():
+    return (not ui.animation_jobs
+            and not (pending_after_jobs() & set(ui.animation_jobs))
+            and not ui.widgets["visualizer_text"].tag_ranges("active")
+            and all(card.cget("bg") == ui.WOOD for card in ui.widgets["counter_cards"]))
+
+
+def test_missing_images_use_fallbacks():
+    # The project has no PNG files yet, so every picture is a drawn fallback.
+    assert ui.load_image("assets/characters/no_such_customer.png") is None
+    start_fresh({1, 2, 3, 4})
+    for level_id in LEVEL_IDS:
+        select_level(level_id)
+        portrait = ui.widgets["portrait_holder"].winfo_children()
+        assert len(portrait) == 1 and isinstance(portrait[0], tk.Canvas), level_id
+        for card in ui.widgets["counter_cards"]:
+            icon = card.winfo_children()[0]
+            if ui.load_image(ui.ingredient_image_path(card.winfo_children()[2].cget("text")),
+                             ui.INGREDIENT_ICON_SIZE) is None:
+                assert isinstance(icon, tk.Canvas)
+    assert ui.initials("Grandpa Leo") == "GL"
+    assert ui.initials("The Rivera Family") == "RF"
+
+
+def test_local_png_is_loaded_and_kept():
+    # A tiny PNG is written to a temporary folder outside the project.
+    folder = tempfile.mkdtemp()
+    try:
+        small = tk.PhotoImage(width=4, height=4)
+        small.put("#375B48", to=(0, 0, 4, 4))
+        small_path = os.path.join(folder, "small.png")
+        small.write(small_path, format="png")
+
+        big = tk.PhotoImage(width=90, height=90)
+        big.put("#E8BD62", to=(0, 0, 90, 90))
+        big_path = os.path.join(folder, "big.png")
+        big.write(big_path, format="png")
+
+        broken_path = os.path.join(folder, "broken.png")
+        with open(broken_path, "w", encoding="utf-8") as broken_file:
+            broken_file.write("not an image")
+
+        image = ui.load_image(small_path)
+        assert image is not None and image.width() == 4
+        assert ui.load_image(small_path) is image  # cached: the reference stays alive
+        assert ui.image_cache[(small_path, None)] is image
+
+        shrunk = ui.load_image(big_path, 40)
+        assert shrunk is not None and shrunk.width() <= 40 and shrunk.height() <= 40
+
+        assert ui.load_image(broken_path) is None  # invalid file: fallback
+
+        icon = ui.make_icon(root, small_path, "X", ui.SAGE, 22, ui.PANEL_COLOR)
+        assert isinstance(icon, tk.Label)
+        assert str(icon.cget("image")) == str(ui.image_cache[(small_path, 22)])
+        icon.destroy()
+    finally:
+        for key in [key for key in ui.image_cache if key[0].startswith(folder)]:
+            del ui.image_cache[key]
+        shutil.rmtree(folder)
+
+
+def test_cards_show_the_real_quantities():
+    original = copy.deepcopy(LEVELS)
+    start_fresh({1, 2, 3, 4})
+    for level in LEVELS:
+        select_level(level["id"])
+        data = level["input_data"]
+        quantities = data if isinstance(data, list) else [data]
+        assert card_values() == [str(quantity) for quantity in quantities], level["id"]
+        names = [card.winfo_children()[2].cget("text") for card in ui.widgets["counter_cards"]]
+        assert names == level["ingredient_names"]
+        type_lambda(CORRECT[level["id"]])
+        press("run")
+        wait_for_animations()
+        assert card_values() == [str(quantity) for quantity in quantities]
+    # Display data never changes the inputs or the expected outputs.
+    assert LEVELS == original
+
+
+def test_every_level_has_its_own_customer():
+    start_fresh({1, 2, 3, 4})
+    names = []
+    for level in LEVELS:
+        select_level(level["id"])
+        text = ui.widgets["customer_label"].cget("text")
+        assert text.startswith(level["customer"]["name"])
+        assert ui.widgets["order_label"].cget("text") == '"' + level["customer_order"] + '"'
+        names.append(level["customer"]["name"])
+    assert len(set(names)) == len(LEVELS)
+
+
+def test_animation_runs_and_changes_no_results():
+    start_fresh({1, 2, 3, 4})
+    select_level(4)
+    type_lambda(CORRECT[4])
+    press("run")
+    assert ui.animation_jobs  # steps are highlighted one after another
+    text_before = visualizer_text()
+    feedback_before = feedback_text()
+    wait_for_animations()
+    assert visualizer_text() == text_before
+    assert feedback_text() == feedback_before
+    assert ui.completed_levels == {1, 2, 3, 4}
+    assert not ui.widgets["visualizer_text"].tag_ranges("active")
+
+
+def test_animations_are_cancelled():
+    start_fresh({1, 2, 3, 4})
+    actions = {
+        "reset": lambda: press("reset"),
+        "level switch": lambda: select_level(3),
+        "edit": lambda: type_lambda("lambda x: x"),
+        "new run": lambda: press("run"),
+        "submit": lambda: press("submit"),
+    }
+    for name, action in actions.items():
+        select_level(2)
+        type_lambda(CORRECT[2])
+        press("run")
+        old_jobs = set(ui.animation_jobs)
+        assert old_jobs, name
+        action()
+        root.update()
+        assert not (pending_after_jobs() & old_jobs), name
+        if name in ("reset", "level switch", "edit"):
+            assert no_animation_left(), name
+    ui.cancel_animations()
+    assert no_animation_left()
+    # Closing the window also cancels the animations first.
+    assert root.protocol("WM_DELETE_WINDOW")
+
+
+def test_no_stale_results_after_reset_or_navigation():
+    start_fresh({1, 2, 3, 4})
+    select_level(5)  # not completed yet, so Reset shows the normal placeholders
+    type_lambda(CORRECT[5])
+    press("run")
+    press("reset")
+    wait_for_animations(1.0)
+    assert results_are_cleared() and no_animation_left()
+
+    type_lambda(CORRECT[5])
+    press("run")
+    select_level(2)
+    time.sleep(0.5)  # the old animation would have fired by now
+    root.update()
+    assert results_are_cleared() and no_animation_left()
+    assert ui.state["level"]["id"] == 2
+
+
+def test_stars_flash_but_scores_stay():
+    start_fresh()
+    type_lambda(CORRECT[1])
+    press("submit")
+    assert ui.animation_jobs
+    stars_before = stars_text()
+    wait_for_animations()
+    assert stars_text() == stars_before == "★ Stars: 3 / 15"
+    assert ui.widgets["stars_label"].cget("fg") == ui.HONEY
+    assert ui.best_stars == {1: 3}
+
+
+def test_visualizer_first_line_is_never_cut():
+    # After the Run animation, the visualizer shows its first line in full,
+    # at every window size. Longer traces can still be scrolled.
+    problems = []
+    text = ui.widgets["visualizer_text"]
+    top_edge = int(text.cget("borderwidth")) + int(text.cget("pady"))
+    for size in ["900x650", "1200x800", "1600x1000"]:
+        root.geometry(size)
+        root.update()
+        start_fresh({1, 2, 3, 4})
+        for level_id in LEVEL_IDS:
+            select_level(level_id)
+            type_lambda(CORRECT[level_id])
+            press("run")
+            wait_for_animations()
+            if text.yview()[0] != 0.0:
+                problems.append((size, level_id, "not at the top"))
+            box = text.dlineinfo("1.0")
+            if box is None or box[1] < top_edge:
+                problems.append((size, level_id, "first line cut"))
+    root.geometry("1200x800")
+    root.update()
+    assert not problems, problems
+
+
 ALL_TESTS = [
     test_starts_at_lambda_basics,
     test_button_states,
     test_initial_progress,
     test_locked_level_does_not_open,
-    test_future_levels_stay_disabled,
+    test_navigation_shows_five_levels,
     test_correct_submit_unlocks_next_level,
     test_failed_submit_unlocks_nothing,
     test_run_does_not_change_progress,
@@ -651,12 +860,21 @@ ALL_TESTS = [
     test_reset,
     test_level_switch_clears_results,
     test_editing_clears_results,
+    test_missing_images_use_fallbacks,
+    test_local_png_is_loaded_and_kept,
+    test_cards_show_the_real_quantities,
+    test_every_level_has_its_own_customer,
+    test_animation_runs_and_changes_no_results,
+    test_animations_are_cancelled,
+    test_no_stale_results_after_reset_or_navigation,
+    test_stars_flash_but_scores_stay,
+    test_visualizer_first_line_is_never_cut,
     test_layout_sizes,
 ]
 
 
 if __name__ == "__main__":
     failures = run_tests(ALL_TESTS)
-    root.destroy()
+    ui.close_window(root)
     if failures > 0:
         sys.exit(1)

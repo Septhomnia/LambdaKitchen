@@ -1,54 +1,60 @@
 # The functional programming engine of the game.
-# Every function here receives another function as a parameter (higher-order functions).
+# Each function below takes another function as a parameter, so each one is a
+# higher-order function. Functions are first-class values in Python: they can be
+# passed around, stored and returned like numbers.
 
 from functools import reduce
 
 
+# Level 1, lambda: a function is a value, so we can receive it and call it.
 def apply_lambda(value, function):
     return function(value)
 
 
+# Level 2, map(): calls the function on every item and collects the results.
+# map() returns an iterator, so list() is needed to get a list.
 def apply_map(values, function):
-    # map() returns an iterator, so list() collects the results.
     return list(map(function, values))
 
 
+# Level 3, filter(): keeps only the items for which the function returns True.
 def apply_filter(values, function):
-    # filter() keeps the values for which the function returns True.
     return list(filter(function, values))
 
 
+# Level 4, reduce(): combines the list into one value, two values at a time.
+# Without an initial value, reduce() raises TypeError for an empty list.
 def apply_reduce(values, function):
-    # No initial value: reduce() raises TypeError for an empty list.
     return reduce(function, values)
 
 
+# Level 5, closure: the returned lambda remembers serving_count,
+# even after make_closure() has finished running.
 def make_closure(serving_count, operation):
-    # The returned lambda remembers serving_count after make_closure has finished.
     return lambda quantity: operation(quantity, serving_count)
 
 
+# Chooses the higher-order function of the level and passes the player's function to it.
 def execute_level(level, function):
-    """Run the level's functional operation on its input data and return the result."""
     level_id = level["id"]
     input_data = level["input_data"]
 
-    if level_id == 1:  # Lambda Basics
+    if level_id == 1:
         return apply_lambda(input_data, function)
-    elif level_id == 2:  # Map
+    if level_id == 2:
         return apply_map(input_data, function)
-    elif level_id == 3:  # Filter
+    if level_id == 3:
         return apply_filter(input_data, function)
-    elif level_id == 4:  # Reduce
+    if level_id == 4:
         return apply_reduce(input_data, function)
-    elif level_id == 5:  # Closures: function is a closure created by make_closure()
+    if level_id == 5:
+        # Here function is already a closure made by make_closure().
         return apply_map(input_data, function)
-    else:
-        raise ValueError("Unsupported level: " + str(level_id))
+    raise ValueError("Unsupported level: " + str(level_id))
 
 
-# Level progression: completed_levels is a set of level ids, level_ids is the
-# list of playable level ids in order (taken from levels.py).
+# --- Level progression ---
+# completed_levels is a set of level ids; level_ids lists the playable levels in order.
 
 def is_level_unlocked(level_id, completed_levels, level_ids):
     """The first level is always open; any other level opens after the previous one."""
@@ -76,11 +82,16 @@ def get_next_level_id(level_id, level_ids):
 
 
 def count_completed(completed_levels, level_ids):
-    # Only the playable levels in level_ids are counted.
-    return len([level_id for level_id in level_ids if level_id in completed_levels])
+    """Count only the playable levels in level_ids."""
+    count = 0
+    for level_id in level_ids:
+        if level_id in completed_levels:
+            count += 1
+    return count
 
 
-# Star scoring: fewer hints give more stars. best_stars maps level id -> best rating.
+# --- Star scoring ---
+# Fewer hints give more stars. best_stars maps level id -> best rating.
 
 STARS_PER_LEVEL = 3
 
@@ -97,8 +108,11 @@ def record_best_stars(best_stars, level_id, earned):
 
 
 def count_total_stars(best_stars, level_ids):
-    # One best rating per playable level, so the same level is never added twice.
-    return sum(best_stars.get(level_id, 0) for level_id in level_ids)
+    """Add one best rating per playable level, so no level is counted twice."""
+    total = 0
+    for level_id in level_ids:
+        total += best_stars.get(level_id, 0)
+    return total
 
 
 def max_total_stars(level_ids):

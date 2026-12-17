@@ -1,5 +1,7 @@
 # Each level is a dictionary. The interface reads these values to fill its panels.
 # input_data and expected_output are plain Python values (a number or a list).
+# "customer" and "ingredient_names" are for display only; they never change
+# the calculation.
 
 LEVELS = [
     {
@@ -8,6 +10,13 @@ LEVELS = [
         "topic": "Lambda expressions",
         "difficulty": "Easy",
         "customer_order": "Double the amount!",
+        "customer": {
+            "name": "Mila",
+            "role": "Breakfast regular",
+            "portrait": "assets/characters/mila.png",
+            "color": "#D98C79",
+        },
+        "ingredient_names": ["Eggs"],
         "input_data": 3,
         "expected_output": 6,
         # The editor shows code_before, then the editable lambda line, then code_after.
@@ -40,6 +49,13 @@ LEVELS = [
         "topic": "map()",
         "difficulty": "Easy",
         "customer_order": "Triple every ingredient quantity!",
+        "customer": {
+            "name": "Tomas",
+            "role": "Soup cook",
+            "portrait": "assets/characters/tomas.png",
+            "color": "#E8BD62",
+        },
+        "ingredient_names": ["Tomato", "Carrot", "Onion"],
         "input_data": [2, 3, 4],
         "expected_output": [6, 9, 12],
         "code_before": "result = list(map(",
@@ -68,6 +84,13 @@ LEVELS = [
         "topic": "filter()",
         "difficulty": "Medium",
         "customer_order": "Keep quantities greater than 2!",
+        "customer": {
+            "name": "Priya",
+            "role": "Picky eater",
+            "portrait": "assets/characters/priya.png",
+            "color": "#7FA38C",
+        },
+        "ingredient_names": ["Pepper", "Mushroom", "Garlic", "Potato"],
         "input_data": [2, 5, 1, 4],
         "expected_output": [5, 4],
         "code_before": "result = list(filter(",
@@ -96,6 +119,13 @@ LEVELS = [
         "topic": "reduce()",
         "difficulty": "Medium",
         "customer_order": "Calculate the total quantity!",
+        "customer": {
+            "name": "Grandpa Leo",
+            "role": "Counts every gram",
+            "portrait": "assets/characters/leo.png",
+            "color": "#B98A5E",
+        },
+        "ingredient_names": ["Flour", "Sugar", "Butter", "Milk"],
         "input_data": [2, 5, 3, 4],
         "expected_output": 14,
         # Shown above the ingredients line, like a real Python file.
@@ -129,6 +159,13 @@ LEVELS = [
         "topic": "Closures",
         "difficulty": "Hard",
         "customer_order": "Prepare a recipe for four people!",
+        "customer": {
+            "name": "The Rivera Family",
+            "role": "Dinner for four",
+            "portrait": "assets/characters/rivera.png",
+            "color": "#375B48",
+        },
+        "ingredient_names": ["Rice", "Beans", "Corn", "Peas"],
         "input_data": [1, 2, 3, 5],
         # Extra value only this level needs; the lambda must capture it.
         "serving_count": 4,
@@ -166,5 +203,31 @@ LEVELS = [
     },
 ]
 
-# Shown in the navigation bar, but not playable yet.
+# Display only: a color and an optional image for every ingredient name.
+# Missing images are replaced by a colored circle with the first letter.
+INGREDIENT_STYLES = {
+    "Eggs": "#E8BD62",
+    "Tomato": "#D98C79",
+    "Carrot": "#E39B5B",
+    "Onion": "#C9A0B4",
+    "Pepper": "#C8664F",
+    "Mushroom": "#B49A82",
+    "Garlic": "#CDBF9F",
+    "Potato": "#C9A46A",
+    "Flour": "#D8CDB8",
+    "Sugar": "#C7B9A6",
+    "Butter": "#E8CF7A",
+    "Milk": "#A9BFCB",
+    "Rice": "#CFC6AE",
+    "Beans": "#9C6B54",
+    "Corn": "#E8BD62",
+    "Peas": "#7FA38C",
+}
+
+
+def ingredient_image_path(name):
+    return "assets/ingredients/" + name.lower() + ".png"
+
+
+# Planned future levels. They are not shown in the navigation yet.
 FUTURE_LEVEL_NAMES = ["Debugging", "Final Challenge"]

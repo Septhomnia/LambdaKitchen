@@ -231,11 +231,17 @@ def check_result_type(level_id, result):
 
 
 def make_traced_function(function, steps):
-    """Return a function that calls function and records each call in steps."""
-    def traced_function(*args):
-        result = function(*args)
-        steps.append({"inputs": args, "output": result})
-        return result
+    """Wrap function so that every call is written down in steps.
+
+    traced_function is a closure: it remembers function and steps from here.
+    map(), filter() and reduce() call it exactly like the original function,
+    so the visualizer shows the real calls, not a second run.
+    """
+    def traced_function(*inputs):
+        output = function(*inputs)
+        steps.append({"inputs": inputs, "output": output})
+        return output
+
     return traced_function
 
 
