@@ -25,8 +25,8 @@ python main.py
 | Path | Purpose |
 |------|---------|
 | `main.py` | Entry point: creates the window and starts the app |
-| `ui.py` | Tkinter interface (layout, colors, widgets) |
-| `levels.py` | Level definitions |
+| `ui.py` | Tkinter interface: layout, colors, level navigation and panel updates |
+| `levels.py` | Level data: a list of dictionaries (order, input, expected output, starter code, explanation, example, hints) |
 | `game_logic.py` | Game rules and scoring |
 | `validator.py` | Safe checking of player expressions |
 | `assets/ingredients/` | Ingredient images |
@@ -35,4 +35,12 @@ python main.py
 
 ## Status
 
-Phase 1: basic application window
+Phase 3: level data and navigation
+
+- Full application layout
+- Five selectable levels: Lambda Basics, Map, Filter, Reduce, Closures
+- Selecting a level updates the order, ingredients, expected output,
+  starter code and Chef's Notebook
+
+Not implemented yet: running and checking code, hints, scoring,
+and the Debugging and Final Challenge levels.

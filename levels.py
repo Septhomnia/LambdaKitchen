@@ -1,1 +1,152 @@
-# Level definitions (orders, ingredients, expected results) will be added here.
+# Each level is a dictionary. The interface reads these values to fill its panels.
+# input_data and expected_output are plain Python values (a number or a list).
+
+LEVELS = [
+    {
+        "id": 1,
+        "name": "Lambda Basics",
+        "topic": "Lambda expressions",
+        "difficulty": "Easy",
+        "customer_order": "Double the amount!",
+        "input_data": 3,
+        "expected_output": 6,
+        "starter_code": (
+            "double = (\n"
+            "    # Write your lambda here\n"
+            ")\n"
+            "result = double(quantity)"
+        ),
+        "explanation": (
+            "A lambda is a small function without a name. It has the form "
+            "lambda parameter: expression. The value of the expression is "
+            "returned automatically, so there is no return keyword. "
+            "A lambda is a value, so it can be stored in a variable and called later."
+        ),
+        "example": "add_five = lambda x: x + 5\nadd_five(10)  # 15",
+        "hints": [
+            "A lambda starts with the keyword lambda, then a parameter name, then a colon.",
+            "After the colon, write one expression that uses the parameter.",
+            "Doubling means multiplying the parameter by 2.",
+        ],
+    },
+    {
+        "id": 2,
+        "name": "Map",
+        "topic": "map()",
+        "difficulty": "Easy",
+        "customer_order": "Triple every ingredient quantity!",
+        "input_data": [2, 3, 4],
+        "expected_output": [6, 9, 12],
+        "starter_code": (
+            "result = list(map(\n"
+            "    # Write your lambda here\n"
+            ", ingredients))"
+        ),
+        "explanation": (
+            "map(function, items) calls the function on every item, one by one, "
+            "and gives back the new values. map() returns a map object (an iterator), "
+            "so we wrap it in list() to see the results."
+        ),
+        "example": "list(map(lambda x: x + 1, [1, 2, 3]))  # [2, 3, 4]",
+        "hints": [
+            "map() calls your lambda once for each ingredient quantity.",
+            "Your lambda receives one quantity and must return the new quantity.",
+            "Tripling means multiplying that one quantity by 3.",
+        ],
+    },
+    {
+        "id": 3,
+        "name": "Filter",
+        "topic": "filter()",
+        "difficulty": "Medium",
+        "customer_order": "Keep quantities greater than 2!",
+        "input_data": [2, 5, 1, 4],
+        "expected_output": [5, 4],
+        "starter_code": (
+            "result = list(filter(\n"
+            "    # Write your lambda here\n"
+            ", ingredients))"
+        ),
+        "explanation": (
+            "filter(function, items) keeps only the items for which the function "
+            "returns True. A function that answers True or False is called a "
+            "predicate. Like map(), filter() returns an iterator, so we wrap it in list()."
+        ),
+        "example": "list(filter(lambda x: x % 2 == 0, [1, 2, 3, 4]))  # [2, 4]",
+        "hints": [
+            "filter() keeps an item only when your lambda returns True.",
+            "Your lambda should compare one quantity with a number.",
+            "Use the > comparison operator with the number 2.",
+        ],
+    },
+    {
+        "id": 4,
+        "name": "Reduce",
+        "topic": "reduce()",
+        "difficulty": "Medium",
+        "customer_order": "Calculate the total quantity!",
+        "input_data": [2, 5, 3, 4],
+        "expected_output": 14,
+        "starter_code": (
+            "from functools import reduce\n"
+            "\n"
+            "result = reduce(\n"
+            "    # Write your lambda here\n"
+            ", ingredients)"
+        ),
+        "explanation": (
+            "reduce(function, items) combines a list into a single value. "
+            "The function takes two parameters: the result so far and the next item. "
+            "reduce() is not built in; it is imported from the functools module."
+        ),
+        "example": (
+            "from functools import reduce\n"
+            "reduce(lambda a, b: a * b, [1, 2, 3, 4])  # 24"
+        ),
+        "hints": [
+            "reduce() combines the list into one value, two values at a time.",
+            "Your lambda needs two parameters: the total so far and the next quantity.",
+            "Return the sum of the two parameters.",
+        ],
+    },
+    {
+        "id": 5,
+        "name": "Closures",
+        "topic": "Closures",
+        "difficulty": "Hard",
+        "customer_order": "Prepare a recipe for four people!",
+        "input_data": [1, 2, 3, 5],
+        # Extra value only this level needs; the lambda must capture it.
+        "serving_count": 4,
+        "expected_output": [4, 8, 12, 20],
+        "starter_code": (
+            "def make_portion(serving_count):\n"
+            "    return (\n"
+            "        # Write your lambda here\n"
+            "    )\n"
+            "\n"
+            "portion = make_portion(4)\n"
+            "result = list(map(portion, ingredients))"
+        ),
+        "explanation": (
+            "A closure is a function that remembers variables from the place where "
+            "it was created. A lambda written inside another function can use that "
+            "function's variables, even after the outer function has finished running."
+        ),
+        "example": (
+            "def make_adder(extra):\n"
+            "    return lambda x: x + extra\n"
+            "\n"
+            "add_ten = make_adder(10)\n"
+            "add_ten(5)  # 15"
+        ),
+        "hints": [
+            "make_portion returns a function: the lambda you write inside it.",
+            "Your lambda can use serving_count, because it is created inside make_portion.",
+            "Multiply each quantity by serving_count inside the lambda.",
+        ],
+    },
+]
+
+# Shown in the navigation bar, but not playable yet.
+FUTURE_LEVEL_NAMES = ["Debugging", "Final Challenge"]
