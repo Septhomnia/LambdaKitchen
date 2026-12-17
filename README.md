@@ -20,6 +20,14 @@ closures work, so each level is solved by understanding the concept.
 python main.py
 ```
 
+## How to Run the Tests
+
+```
+python test_game_logic.py
+```
+
+The script prints PASS or FAIL for each test and exits with code 1 if any test fails.
+
 ## File Structure
 
 | Path | Purpose |
@@ -27,20 +35,24 @@ python main.py
 | `main.py` | Entry point: creates the window and starts the app |
 | `ui.py` | Tkinter interface: layout, colors, level navigation and panel updates |
 | `levels.py` | Level data: a list of dictionaries (order, input, expected output, starter code, explanation, example, hints) |
-| `game_logic.py` | Game rules and scoring |
-| `validator.py` | Safe checking of player expressions |
+| `game_logic.py` | Functional programming engine: `apply_lambda`, `apply_map`, `apply_filter`, `apply_reduce`, `make_closure`, `execute_level` |
+| `test_game_logic.py` | Tests for the engine (plain `assert`, no extra packages) |
+| `validator.py` | Safe checking of player expressions (not implemented yet) |
 | `assets/ingredients/` | Ingredient images |
 | `assets/characters/` | Customer character images |
 | `assets/backgrounds/` | Background images |
 
 ## Status
 
-Phase 3: level data and navigation
+Phase 4: functional programming engine
 
 - Full application layout
 - Five selectable levels: Lambda Basics, Map, Filter, Reduce, Closures
 - Selecting a level updates the order, ingredients, expected output,
   starter code and Chef's Notebook
+- Engine in `game_logic.py` built on real lambdas, `map()`, `filter()`,
+  `functools.reduce()` and closures, covered by tests
 
-Not implemented yet: running and checking code, hints, scoring,
-and the Debugging and Final Challenge levels.
+Not implemented yet: checking the player's code, the Run and Submit
+buttons, hints, scoring, the execution visualizer, and the Debugging
+and Final Challenge levels.
