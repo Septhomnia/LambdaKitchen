@@ -2,14 +2,14 @@
 
 **Lambda Expression and Higher-Order Function Visualizer**
 
-Lambda Kitchen is an educational desktop game that teaches functional
-programming in Python through cooking puzzles. Each customer order is a small
+Lambda Kitchen is a functional educational game prototype, developed for the
+Programming Languages course, that teaches functional programming in Python
+through cooking puzzles. It is a course project, not a complete commercial game. Each customer order is a small
 programming task: the player writes a real Python lambda expression, runs it on
 the ingredient quantities and watches, step by step, how `map()`, `filter()`,
 `functools.reduce()` or a closure actually calls it.
 
-Programming Languages course project (Topic 10), Software Engineering, Atlas
-University, Fall 2026–2027. Developed by Esra Rüzgar and Belinay Biçen.
+Course project (Topic 10), Software Engineering, Atlas University, Fall 2026–2027. Developed by Esra Rüzgar and Belinay Biçen.
 
 ## Features
 
@@ -64,7 +64,9 @@ unlocks the next level.
    completes the level and awards stars.
 
 **Hint (n/3)** reveals the next hint in the Chef's Notebook, **Reset** restores
-the starting lambda, and **Next Level →** opens the next unlocked level.
+the starting lambda and clears the results, and **Next Level →** opens the next
+unlocked level. Resetting a completed level starts a fresh practice attempt
+without hints, while its completion status and best star rating are kept.
 
 | Hints used | Stars |
 |-----------|-------|
@@ -86,6 +88,7 @@ never reduce the score.
 | `validator.py` | Restricted lambda evaluator and execution tracing |
 | `visualizer.py` | Formats the recorded calls as Execution Visualizer lines (no Tkinter) |
 | `test_*.py` | Automated tests |
+| `assets/` | Images: `screenshots/` for this README, plus optional `characters/` and `ingredients/` PNGs for the game |
 | `docs/` | Final technical report and presentation |
 
 **Restricted evaluation.** `validator.py` parses the expression with
@@ -102,8 +105,10 @@ records each call's inputs and output. The engine uses the wrapped function, so
 every visualizer line comes from a real `map()`, `filter()`, `reduce()` or
 closure call; the lambda is never run a second time for display.
 
-**Animations** use only Tkinter's `after()`. They change colors only, never
-results, completion or stars, and the window does not freeze.
+**Animations** are scheduled with Tkinter's `after()`, which runs each step
+later from the event loop instead of pausing it (no `time.sleep()` or threads),
+so the interface never blocks and stays responsive. They change colors only,
+never results, completion or stars.
 
 ## Running the Tests
 
@@ -124,15 +129,39 @@ The tests use plain `assert` and need no extra packages. Each script prints
 PASS or FAIL per test and exits with code 1 on any failure. `test_ui.py` opens
 a Tkinter window briefly while it runs.
 
+## Screenshots
+
+Taken from the latest version during a full playthrough at 1200 × 800.
+
+**Map:** `map()` calls the lambda once for every ingredient.
+
+![Map level](assets/screenshots/map.png)
+
+**Filter:** each ingredient is kept or removed by the predicate.
+
+![Filter level](assets/screenshots/filter.png)
+
+**Reduce:** the accumulator changes from 2 to 7, 10 and 14.
+
+![Reduce level](assets/screenshots/reduce.png)
+
+**All five levels completed** with 15 / 15 stars.
+
+![All levels completed](assets/screenshots/all_completed.png)
+
 ## Optional Images
 
-PNG images can be placed in `assets/characters/` (`mila.png`, `tomas.png`,
-`priya.png`, `leo.png`, `rivera.png`) and `assets/ingredients/` (lower-case
-ingredient name, for example `tomato.png`). No images are included; when a file
-is missing, a colored circle with initials is drawn instead.
+Character and ingredient PNGs can be placed in `assets/characters/`
+(`mila.png`, `tomas.png`, `priya.png`, `leo.png`, `rivera.png`) and
+`assets/ingredients/` (lower-case ingredient name, for example `tomato.png`).
+None are included; when a file is missing, a colored circle with initials is
+drawn instead.
 
 ## Limitations
 
+- Lambda Kitchen is a prototype with a deliberately small scope: five core
+  levels, one lambda per level and integer data only. It is not a complete
+  commercial game.
 - Only a small subset of Python is supported: whole numbers, the operators
   listed above and one comparison (no floats, strings, `and` / `or`, `**`, `/`
   or chained comparisons).
