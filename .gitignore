@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
 
 # Virtual environments
 .venv/
@@ -22,11 +23,14 @@ credentials.json
 
 # Local assistant settings
 .claude/settings.local.json
+.claude/
 
 # Temporary files
 *.log
 *.tmp
 *.bak
+*.orig
+~$*
 
 # Operating system files
 .DS_Store
