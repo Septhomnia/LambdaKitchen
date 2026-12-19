@@ -40,7 +40,8 @@ def lambda_lines(level, steps, source):
     # input -> lambda -> output
     lines = [("Your lambda was called once:", "heading")]
     for step in steps:
-        text = ("input:   " + ingredient_name(level, 0) + " = " + str(step["inputs"][0]) + "\n"
+        text = ("input:   quantity = " + str(step["inputs"][0])
+                + " (" + ingredient_name(level, 0) + ")\n"
                 + "lambda:  " + source.strip() + "\n"
                 + "output:  " + str(step["output"]))
         lines.append((text, "step"))

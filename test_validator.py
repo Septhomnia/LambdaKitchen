@@ -1,6 +1,3 @@
-# Simple tests for validator.py. Run with: python test_validator.py
-# The reference solutions are kept only in this file.
-
 import copy
 import sys
 
@@ -92,7 +89,6 @@ def test_parameter_counts():
 def test_unknown_variables():
     assert error_message(1, "lambda x: y * 2") == "This variable is not defined: y"
     assert error_message(2, "lambda x: x * ingredients") == "This variable is not defined: ingredients"
-    # serving_count is only available in the Closures level.
     assert error_message(2, "lambda x: x * serving_count") == "This variable is not defined: serving_count"
 
 
@@ -266,13 +262,12 @@ def test_trace_with_wrong_and_invalid_code():
         outcome = traced_run(2, source)
         assert outcome == {"success": False, "error": message, "steps": []}, source
 
-    # A runtime error keeps the steps recorded before it.
     stopped = traced_run(2, "lambda x: 12 // (x - 3)")
     assert stopped["error"] == "Division by zero is not allowed."
     assert stopped["steps"] == [{"inputs": (2,), "output": -12}]
 
 
-def test_phase_4_engine_regression():
+def test_engine_regression():
     for test in test_game_logic.ALL_TESTS:
         test()
 
@@ -303,11 +298,10 @@ ALL_TESTS = [
     test_trace_closure_serving_count,
     test_trace_counts_real_calls,
     test_trace_with_wrong_and_invalid_code,
-    test_phase_4_engine_regression,
+    test_engine_regression,
 ]
 
 
 if __name__ == "__main__":
-    # run_tests() is shared with test_game_logic.py.
     if test_game_logic.run_tests(ALL_TESTS) > 0:
         sys.exit(1)

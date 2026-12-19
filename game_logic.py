@@ -1,8 +1,3 @@
-# The functional programming engine of the game.
-# Each function below takes another function as a parameter, so each one is a
-# higher-order function. Functions are first-class values in Python: they can be
-# passed around, stored and returned like numbers.
-
 from functools import reduce
 
 

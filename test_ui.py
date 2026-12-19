@@ -25,7 +25,7 @@ EQUIVALENT = {1: "lambda n: n + n", 2: "lambda v: 3 * v", 3: "lambda x: not x <=
 WRONG = {1: "lambda x: x * 3", 2: "lambda x: x + 3", 3: "lambda x: x < 2",
          4: "lambda a, b: a * b", 5: "lambda q: q + serving_count"}
 EXPECTED_STEP_LINES = {
-    1: ["input:   Eggs = 3", "lambda:  lambda x: x * 2", "output:  6"],
+    1: ["input:   quantity = 3 (Eggs)", "lambda:  lambda x: x * 2", "output:  6"],
     2: ["Tomato   2 → 6", "Carrot   3 → 9", "Onion    4 → 12"],
     3: ["Pepper   2 → False      ✗ removed", "Mushroom 5 → True       ✓ kept",
         "Filtered list: [5, 4]"],
@@ -192,7 +192,7 @@ def test_correct_submit_unlocks_next_level():
     assert is_locked(3)
     assert nav_text(1) == "✓ Lambda Basics 3★"
     assert progress_text() == "Completed: 1 / 5"
-    assert feedback_text() == "Order completed! You earned 3 stars."
+    assert feedback_text() == "Order complete! You earned 3 stars."
     assert "Correct solution!" in visualizer_text()
     assert "Map is unlocked." in visualizer_text()
     assert next_enabled()
@@ -420,7 +420,7 @@ def test_total_stars_never_exceed_maximum():
         if level_id < 5:
             press("next")
     assert stars_text() == "★ Stars: 15 / 15"
-    assert "You earned 15 / 15 stars." in feedback_text()
+    assert "Total: 15 / 15 stars." in feedback_text()
     for level_id in LEVEL_IDS:
         select_level(level_id)
         press("reset")
@@ -623,7 +623,7 @@ def test_layout_sizes():
     assert not problems, problems
 
 
-# --- Phase 9: images, cards, customers and animations ---
+# --- Images, cards, customers and animations ---
 
 def pending_after_jobs():
     return set(root.tk.splitlist(root.tk.call("after", "info")))

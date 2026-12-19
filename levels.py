@@ -1,8 +1,3 @@
-# Each level is a dictionary. The interface reads these values to fill its panels.
-# input_data and expected_output are plain Python values (a number or a list).
-# "customer" and "ingredient_names" are for display only; they never change
-# the calculation.
-
 LEVELS = [
     {
         "id": 1,
@@ -136,6 +131,7 @@ LEVELS = [
         "explanation": (
             "reduce(function, items) combines a list into a single value. "
             "The function takes two parameters: the result so far and the next item. "
+            "Without a starting value, the first item becomes the first result so far. "
             "reduce() is not built in; it is imported from the functools module."
         ),
         "example": (
@@ -144,7 +140,7 @@ LEVELS = [
         ),
         "hints": [
             "reduce() combines the list into one value, two values at a time.",
-            "Your lambda needs two parameters: the total so far and the next quantity.",
+            "Your lambda needs two parameters: the result so far (acc) and the next quantity.",
             "Return the sum of the two parameters.",
         ],
         "test_cases": [
@@ -203,8 +199,6 @@ LEVELS = [
     },
 ]
 
-# Display only: a color and an optional image for every ingredient name.
-# Missing images are replaced by a colored circle with the first letter.
 INGREDIENT_STYLES = {
     "Eggs": "#E8BD62",
     "Tomato": "#D98C79",

@@ -37,7 +37,7 @@ from game_logic import (
 CREAM = "#F7F3EA"
 SAGE = "#375B48"
 WOOD = "#E9D1AD"
-ROSE = "#D98C79"
+ROSE = "#D98C79"  # palette reference; used through ROSE_TINT and ERROR_TEXT_COLOR
 FOREST = "#26392E"
 HONEY = "#E8BD62"
 
@@ -916,8 +916,9 @@ def submit_summary(level_id, report, used, earned, best):
 
 def submit_message(earned):
     if all_levels_completed():
-        return ALL_COMPLETED_MESSAGE + " You earned " + total_stars_text() + " stars."
-    message = "Order completed! You earned " + star_text(earned) + "."
+        return (ALL_COMPLETED_MESSAGE + " You earned " + star_text(earned) + "."
+                + " Total: " + total_stars_text() + " stars.")
+    message = "Order complete! You earned " + star_text(earned) + "."
     if earned < 3:
         message += " Great job! Try again without hints to improve your best rating."
     return message
