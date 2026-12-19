@@ -176,3 +176,18 @@ drawn instead.
 
 - [Technical report (PDF)](docs/LambdaKitchen_Report.pdf)
 - [Presentation (PPTX)](docs/LambdaKitchen_Presentation.pptx)
+
+## Copyright and Usage
+
+Copyright © 2026 Esra Rüzgar and Belinay Biçen.
+
+All rights reserved.
+
+Lambda Kitchen is an academic project developed for the Programming Languages
+course at Atlas University.
+
+This repository is publicly available for educational reference and portfolio
+demonstration purposes. No permission is granted to reproduce, modify,
+redistribute, or commercially use the original project materials without prior
+written consent from the copyright holders, except as permitted by applicable
+law or GitHub's Terms of Service.
